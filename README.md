@@ -57,6 +57,7 @@ results which use functional extensionality, and nothing else.
 
 ## Documents
 
+- Overview of the library: [handbook](docs/handbook/handbook.en.md), [site](docs/site/index.en.html), [slides](docs/slides/slides.en.html) ([PDF](docs/slides/slides.en.pdf)); in Chinese: [handbook](docs/handbook/handbook.zh.md), [site](docs/site/index.zh.html), [slides](docs/slides/slides.zh.html) ([PDF](docs/slides/slides.zh.pdf)).
 - [docs/SQL_COVERAGE.md](docs/SQL_COVERAGE.md): what is covered, the conventions, the deviations of `Sql.v`.
 - [docs/DIALECTS.md](docs/DIALECTS.md), [docs/DIALECT_TABLES.md](docs/DIALECT_TABLES.md): the dialects and their
   tables; [docs/guides](docs/guides): how to add a dialect, how to read a rule.
