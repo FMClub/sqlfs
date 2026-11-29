@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SQLFormalSemantics · 幻灯片</title>
+<style>
+:root {
+  --bg: #fbfbf9; --fg: #1c2024; --muted: #59626c; --line: #d3d8dd; --panel: #f1f3f5;
+  --accent: #0e6b8c; --accent-soft: #e2f0f5; --code-bg: #eef1f3;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #131619; --fg: #e6e9ec; --muted: #9ba5af; --line: #39424b; --panel: #1c2126;
+    --accent: #5db6d8; --accent-soft: #15313d; --code-bg: #22282e;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #131619; --fg: #e6e9ec; --muted: #9ba5af; --line: #39424b; --panel: #1c2126;
+  --accent: #5db6d8; --accent-soft: #15313d; --code-bg: #22282e;
+}
+
+svg.diagram { display:block; width:100%; height:auto; }
+svg.diagram .box { fill: var(--panel); stroke: var(--line); stroke-width: 1.2; }
+svg.diagram .box.acc { fill: var(--accent-soft); stroke: var(--accent); }
+svg.diagram .box.strong { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 2.2; }
+svg.diagram .panel { fill: none; stroke: var(--line); stroke-width: 1.2; stroke-dasharray: 5 4; }
+svg.diagram .tt { fill: var(--fg); font-weight: 650; }
+svg.diagram .tl { fill: var(--muted); }
+svg.diagram .tm { fill: var(--muted); }
+svg.diagram .mono { font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace; }
+svg.diagram .ar { stroke: var(--muted); stroke-width: 1.4; fill: none; }
+svg.diagram .ar.dash { stroke-dasharray: 4 3; }
+svg.diagram .ah { fill: var(--muted); }
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: #0d0f11; }
+body { font-family: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", "WenQuanYi Zen Hei", sans-serif; color: var(--fg); overflow: hidden; }
+code { font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace; font-size: 0.88em; background: var(--code-bg); padding: 0.06em 0.3em; border-radius: 4px; }
+.deck { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; transform-origin: 0 0; }
+.slide { position: absolute; inset: 0; width: 1280px; height: 720px; background: var(--bg); padding: 56px 72px 48px; display: none; flex-direction: column; overflow: hidden; }
+.slide.on { display: flex; }
+.slide h2 { font-size: 40px; line-height: 1.15; margin: 0 0 26px; letter-spacing: -0.01em; }
+.slide .kicker { color: var(--accent); font-size: 16px; font-weight: 650; letter-spacing: 0.08em; text-transform: uppercase; margin-bottom: 10px; }
+.slide p, .slide li { font-size: 24px; line-height: 1.45; }
+.slide ul { margin: 0; padding-left: 28px; }
+.slide li { margin: 0 0 12px; }
+.slide .note { color: var(--muted); font-size: 20px; margin-top: auto; }
+.slide .foot { position: absolute; left: 72px; right: 72px; bottom: 22px; display: flex; justify-content: space-between; color: var(--muted); font-size: 14px; }
+.slide.title { justify-content: center; }
+.slide.title h1 { font-size: 64px; margin: 0 0 18px; letter-spacing: -0.015em; }
+.slide.title .sub { font-size: 30px; margin: 0 0 14px; }
+.slide.title .sub2 { font-size: 22px; color: var(--muted); margin: 0 0 34px; }
+.slide.title .meta { font-size: 17px; color: var(--muted); }
+.slide.title .bar { width: 96px; height: 6px; background: var(--accent); border-radius: 3px; margin-bottom: 30px; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 18px 26px; }
+.grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 20px 22px; }
+.card.acc { background: var(--accent-soft); border-color: var(--accent); }
+.card h3 { margin: 0 0 8px; font-size: 24px; }
+.card p { margin: 0; font-size: 19px; line-height: 1.45; color: var(--muted); }
+.fig { flex: 1; display: flex; align-items: center; justify-content: center; min-height: 0; }
+.fig svg.diagram { height: 100%; width: auto; max-width: 100%; }
+table { border-collapse: collapse; width: 100%; font-size: 21px; }
+th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { color: var(--muted); font-size: 17px; font-weight: 650; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+table.thm td:first-child { font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace; font-size: 18px; }
+table.thm td:nth-child(2) { color: var(--muted); font-size: 17px; white-space: nowrap; }
+.hint { position: fixed; left: 14px; top: 8px; color: #8a949e; font: 12px system-ui, -apple-system, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", "WenQuanYi Zen Hei", sans-serif; }
+@media print {
+  @page { size: 1280px 720px; margin: 0; }
+  html, body { height: auto; overflow: visible; background: var(--bg); }
+  .deck { position: static; transform: none !important; width: 1280px; height: auto; }
+  .slide { position: relative; display: flex !important; page-break-after: always; break-after: page; }
+  .slide:last-child { page-break-after: auto; break-after: auto; }
+  .hint { display: none; }
+}
+</style>
+</head>
+<body>
+<div class="deck">
+<section class="slide title" id="s1"><div class="bar"></div><h1>SQLFormalSemantics</h1><p class="sub">用 Coq 写成的可执行 SQL 查询形式语义</p><p class="sub2">一个核心 · 八个引擎各为一条方言记录 · 与其测试套件对照检验</p>
+<p class="meta">分支 feature/pipeline-dev，提交 79e0829（2026 年 11 月）。文中数字均来自旁注的仓库文档。<br><a href="../site/index.zh.html">网页</a> · <a href="../handbook/handbook.zh.md">手册</a> · <a href="slides.en.html" hreflang="en">English</a></p></section>
+<section class="slide " id="s2"><h2>SQL 是一族语言</h2><table class=""><thead><tr><th></th><th>PostgreSQL</th><th>MySQL 8</th><th>SQLite</th><th>OceanBase Oracle 模式</th></tr></thead><tbody><tr><td><code>SELECT 1 / 0</code></td><td>报错</td><td>NULL</td><td>NULL</td><td>报错（ORA-01476）</td></tr><tr><td><code>'a' = 'a '</code></td><td>假</td><td>假</td><td>假</td><td>假（OceanBase MySQL 模式为真）</td></tr><tr><td><code>||</code></td><td>字符串拼接</td><td>逻辑或</td><td>字符串拼接</td><td>拼接，NULL 视为 <code>''</code></td></tr><tr><td><code>ORDER BY</code> 中的 NULL</td><td>最大</td><td>最小</td><td>最小</td><td>最大</td></tr><tr><td>整数上的 <code>/</code></td><td>整数，截断</td><td>小数，精度 + 4</td><td>整数，截断</td><td>精确</td></tr></tbody></table><p class="note">同一个查询，每个引擎一种含义。测试工具依据结果之间的关系评判引擎：这些关系需要一个语义。</p><div class="foot"><span>SQLFormalSemantics</span><span>2 / 18</span></div></section>
+<section class="slide " id="s3"><h2>为什么需要可执行的形式语义</h2><div class="grid2"><div class="card acc"><h3>参考</h3><p>为每个查询在每个方言下给出精确含义，测试工具和证明都可以引用</p></div><div class="card"><h3>可执行</h3><p>语义是一个 Coq 函数：由 <code>vm_compute</code> 运行，或抽取为 OCaml</p></div><div class="card"><h3>已证明</h3><p>定理针对的正是被执行的那个函数，且不依赖公理</p></div><div class="card"><h3>经检验</h3><p>在真实引擎录制的测试套件上重放</p></div></div><div class="foot"><span>SQLFormalSemantics</span><span>3 / 18</span></div></section>
+<section class="slide " id="s4"><h2>三层结构</h2><div class="grid3"><div class="card"><h3>论文片段</h3><p>V. Benzaken 与 É. Contejean 的 <code>Sql.v</code> 和 <code>SqlAlgebra.v</code>（CPP 2019）：带包集合运算的 <code>SELECT</code> 查询块，已证明与扩展关系代数等价。</p></div><div class="card acc"><h3>SqlFull.v</h3><p>真实引擎的查询语言：外连接与 lateral 连接、带或不带 <code>ALL</code> 的集合运算、子查询、<code>CASE</code>、带 <code>FILTER</code> 和 <code>ORDER BY</code> 的聚合、分组集、窗口函数、<code>FETCH</code>、<code>WITH RECURSIVE</code>、表函数，以及把失败当作值。它是一个 Coq 函数，通过计算运行。</p></div><div class="card"><h3>方言</h3><p>引擎之间的差异集中在一条记录中：PostgreSQL、MySQL、MariaDB、TiDB、Percona Server、PolarDB、SQLite，以及 OceanBase 的 MySQL 与 Oracle 模式。函数表的每个条目都注明其在引擎源码或手册中的出处。</p></div></div><div class="foot"><span>SQLFormalSemantics</span><span>4 / 18</span></div></section>
+<section class="slide " id="s5"><h2>库的结构</h2><div class="fig"><svg class="diagram" viewBox="0 0 760 512" role="img" aria-labelledby="d1-t d1-d" font-family="system-ui, -apple-system, &quot;Segoe UI&quot;, &quot;PingFang SC&quot;, &quot;Hiragino Sans GB&quot;, &quot;Microsoft YaHei&quot;, &quot;Noto Sans CJK SC&quot;, &quot;WenQuanYi Zen Hei&quot;, sans-serif"><title id="d1-t">库的结构</title><desc id="d1-d">模块的分层及其导入关系。</desc><defs><marker id="d1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<rect class="box" x="10" y="10" width="740" height="60" rx="8"/>
+<text class="tt" x="22" y="37.5" text-anchor="start" font-size="13.5">测试与一致性</text>
+<text class="tl" x="22" y="54" text-anchor="start" font-size="11.5">src/testing：Test_*.v · slt/ · SpecRunner.v · Assumptions.v   ·   tools/spec：sql2coq.py   ·   tools/extraction</text>
+<rect class="box" x="10" y="102" width="232" height="92" rx="8"/>
+<text class="tt" x="22" y="128.25" text-anchor="start" font-size="13.5">函数工具集</text>
+<text class="tl" x="22" y="145.25" text-anchor="start" font-size="12">ValueKit · StringFuns · Arity</text>
+<text class="tl" x="22" y="162.25" text-anchor="start" font-size="12">Collation · Regex · Aggregates</text>
+<text class="tl" x="22" y="179.25" text-anchor="start" font-size="12">TemporalFuns · JsonFuns · …</text>
+<rect class="box" x="264" y="102" width="232" height="92" rx="8"/>
+<text class="tt" x="276" y="128.25" text-anchor="start" font-size="13.5">方言记录（vsem）</text>
+<text class="tl" x="276" y="145.25" text-anchor="start" font-size="12">PostgreSQL · SQLite · OB Oracle</text>
+<text class="tl" x="276" y="162.25" text-anchor="start" font-size="12">mysql_vs：MySQL · MariaDB · TiDB</text>
+<text class="tl" x="276" y="179.25" text-anchor="start" font-size="12">Percona · PolarDB · OB MySQL</text>
+<rect class="box" x="518" y="102" width="232" height="92" rx="8"/>
+<text class="tt" x="530" y="128.25" text-anchor="start" font-size="13.5">跨方言</text>
+<text class="tl" x="530" y="145.25" text-anchor="start" font-size="12">Versions · Refinement</text>
+<text class="tl" x="530" y="162.25" text-anchor="start" font-size="12">Renaming · Typing · TypeOf</text>
+<text class="tl" x="530" y="179.25" text-anchor="start" font-size="12">ResultText · Positional</text>
+<rect class="box acc" x="264" y="226" width="232" height="64" rx="8"/>
+<text class="tt" x="276" y="246.75" text-anchor="start" font-size="13.5">Dialects.v</text>
+<text class="tl" x="276" y="263.75" text-anchor="start" font-size="12">vsem ⟶ dialect_of d</text>
+<text class="tl" x="276" y="280.75" text-anchor="start" font-size="12">to_dialect d q</text>
+<rect class="box" x="518" y="226" width="232" height="64" rx="8"/>
+<text class="tt" x="530" y="246.75" text-anchor="start" font-size="13.5">Sql.v · SqlAlgebra.v</text>
+<text class="tl" x="530" y="263.75" text-anchor="start" font-size="12">论文片段（CPP 2019）</text>
+<text class="tl" x="530" y="280.75" text-anchor="start" font-size="12">已证明与关系代数等价</text>
+<rect class="box" x="10" y="322" width="232" height="92" rx="8"/>
+<text class="tt" x="22" y="348.25" text-anchor="start" font-size="13.5">值与实例</text>
+<text class="tl" x="22" y="365.25" text-anchor="start" font-size="12">Values.v（NullValues）</text>
+<text class="tl" x="22" y="382.25" text-anchor="start" font-size="12">IEEE · Temporal · Json · Hash</text>
+<text class="tl" x="22" y="399.25" text-anchor="start" font-size="12">GenericInstance（TNull）</text>
+<rect class="box strong" x="264" y="322" width="232" height="92" rx="8"/>
+<text class="tt" x="276" y="348.25" text-anchor="start" font-size="13.5">SqlFull.v</text>
+<text class="tl" x="276" y="365.25" text-anchor="start" font-size="12">语法 · dialect 记录</text>
+<text class="tl" x="276" y="382.25" text-anchor="start" font-size="12">eval_squery · eval_sexpr</text>
+<text class="tl" x="276" y="399.25" text-anchor="start" font-size="12">eval_query_result</text>
+<rect class="box" x="518" y="322" width="232" height="92" rx="8"/>
+<text class="tt" x="530" y="348.25" text-anchor="start" font-size="13.5">元理论</text>
+<text class="tl" x="530" y="365.25" text-anchor="start" font-size="12">SqlRelate* · SqlFullFacts</text>
+<text class="tl" x="530" y="382.25" text-anchor="start" font-size="12">Oracles · SqlSorts · Scoping</text>
+<text class="tl" x="530" y="399.25" text-anchor="start" font-size="12">SqlCongruence · SqlRename</text>
+<rect class="box" x="10" y="446" width="740" height="56" rx="8"/>
+<text class="tt" x="22" y="471.5" text-anchor="start" font-size="13.5">基础层（原始开发）</text>
+<text class="tl" x="22" y="488" text-anchor="start" font-size="11.5">src/common：集合、包、排序  ·  src/terms  ·  src/logic：Bool3、Formula  ·  src/data/flat：Tuple.Rcd</text>
+<path class="ar" d="M380,70 L380,100" marker-end="url(#d1)"/>
+<path class="ar" d="M242,148 L262,148" marker-end="url(#d1)"/>
+<path class="ar" d="M518,148 L498,148" marker-end="url(#d1)"/>
+<path class="ar" d="M380,194 L380,224" marker-end="url(#d1)"/>
+<path class="ar" d="M380,290 L380,320" marker-end="url(#d1)"/>
+<path class="ar" d="M264,272 L126,272 L126,320" marker-end="url(#d1)"/>
+<path class="ar" d="M518,368 L498,368" marker-end="url(#d1)"/>
+<path class="ar" d="M634,322 L634,292" marker-end="url(#d1)"/>
+<text class="tm" x="642" y="312" text-anchor="start" font-size="11">SqlRelate*</text>
+<path class="ar" d="M380,414 L380,444" marker-end="url(#d1)"/>
+<path class="ar" d="M126,414 L126,444" marker-end="url(#d1)"/>
+<path class="ar" d="M634,414 L634,444" marker-end="url(#d1)"/>
+<text class="tm" x="18" y="232" text-anchor="start" font-size="11.5">A ⟶ B：A 导入 B</text>
+<text class="tm" x="18" y="248" text-anchor="start" font-size="11.5">核心不导入任何方言</text>
+<text class="tm" x="18" y="261" text-anchor="start" font-size="10.5">（tools/check_hygiene.py）</text>
+</svg></div><div class="foot"><span>SQLFormalSemantics</span><span>5 / 18</span></div></section>
+<section class="slide " id="s6"><h2>SqlFull.v 覆盖的查询语言</h2><ul><li><code>SELECT [DISTINCT]</code> 查询块、隐式单组、<code>GROUP BY</code> / <code>GROUPING SETS</code> / <code>ROLLUP</code> / <code>CUBE</code>、<code>HAVING</code></li><li>内、左、右、全、交叉和 <code>LATERAL</code> 连接；表函数</li><li>带或不带 <code>ALL</code> 的 <code>UNION</code> / <code>INTERSECT</code> / <code>EXCEPT</code></li><li>标量、<code>IN</code>、<code>EXISTS</code>、<code>ANY</code> / <code>ALL</code> 子查询，相关聚合</li><li>带 <code>DISTINCT</code>、<code>FILTER</code>、<code>ORDER BY</code> 和分隔符的聚合；有序集聚合</li><li>带 <code>ROWS</code>、<code>GROUPS</code>、<code>RANGE</code> 框架及排除子句的窗口函数</li><li>带 <code>NULLS FIRST/LAST</code> 的 <code>ORDER BY</code>、<code>OFFSET</code>、<code>LIMIT</code>、<code>FETCH ... WITH TIES</code> / <code>PERCENT</code></li><li><code>WITH</code>、<code>WITH RECURSIVE</code>（最多 1000 步）</li></ul><div class="foot"><span>SQLFormalSemantics</span><span>6 / 18</span></div></section>
+<section class="slide " id="s7"><h2>一个核心，多个方言</h2><ul><li>SqlFull.v 的记录 <code>dialect</code>：NULL 判定、值的真值、<code>eq3</code>、<code>order</code>、<code>canon</code>、NULL 的位置、错误、字面量、类型转换、表函数，以及函数、谓词和聚合的解释。</li><li><code>vsem</code>（Dialects.v）用按名字索引的表描述一个方言；<code>dialect_of d</code> 构造记录；<code>to_dialect d q</code> 把查询搬到该方言上。</li><li>所有方言共享同一个值实例（<code>TD d</code> 与 <code>d</code> 无关）：可以在同一个查询上比较它们的结果。</li><li>MySQL 家族是以会话为参数的 <code>mysql_vs</code>：排序规则、填充、<code>sql_mode</code> 标志、<code>div_precision_increment</code>、引擎。</li></ul><div class="foot"><span>SQLFormalSemantics</span><span>7 / 18</span></div></section>
+<section class="slide " id="s8"><h2>查询如何求值</h2><div class="fig"><svg class="diagram" viewBox="0 0 760 430" role="img" aria-labelledby="d2-t d2-d" font-family="system-ui, -apple-system, &quot;Segoe UI&quot;, &quot;PingFang SC&quot;, &quot;Hiragino Sans GB&quot;, &quot;Microsoft YaHei&quot;, &quot;Noto Sans CJK SC&quot;, &quot;WenQuanYi Zen Hei&quot;, sans-serif"><title id="d2-t">查询如何求值</title><desc id="d2-d">从 SQL 文本到某个方言记录下的结果行。</desc><defs><marker id="d2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<rect class="box" x="10" y="34" width="140" height="56" rx="8"/>
+<text class="tt" x="80" y="59.25" text-anchor="middle" font-size="13.5">SQL 文本</text>
+<text class="tl mono" x="80" y="76.25" text-anchor="middle" font-size="12">SELECT 1 / 0</text>
+<rect class="box" x="200" y="34" width="150" height="56" rx="8"/>
+<text class="tt" x="275" y="59.25" text-anchor="middle" font-size="13.5">squery TNull</text>
+<text class="tl" x="275" y="76.25" text-anchor="middle" font-size="12">SqlFullSyntax.v</text>
+<rect class="box" x="400" y="34" width="150" height="56" rx="8"/>
+<text class="tt" x="475" y="59.25" text-anchor="middle" font-size="13.5">squery (TD d)</text>
+<text class="tl" x="475" y="76.25" text-anchor="middle" font-size="12">Dialects.v</text>
+<rect class="box strong" x="600" y="34" width="150" height="56" rx="8"/>
+<text class="tt" x="675" y="59.25" text-anchor="middle" font-size="13.5">eval_squery</text>
+<text class="tl" x="675" y="76.25" text-anchor="middle" font-size="12">SqlFull.v</text>
+<path class="ar" d="M150,62 L198,62" marker-end="url(#d2)"/>
+<text class="tm" x="175" y="26" text-anchor="middle" font-size="11.5">sql2coq.py</text>
+<path class="ar" d="M350,62 L398,62" marker-end="url(#d2)"/>
+<text class="tm" x="375" y="26" text-anchor="middle" font-size="11.5">to_dialect d</text>
+<path class="ar" d="M550,62 L598,62" marker-end="url(#d2)"/>
+<rect class="panel" x="10" y="128" width="740" height="150" rx="10"/>
+<text class="tt" x="24" y="150" text-anchor="start" font-size="13">eval_sspec：一个 SELECT 块</text>
+<path class="ar" d="M675,90 L675,126" marker-end="url(#d2)"/>
+<text class="tm" x="683" y="113" text-anchor="start" font-size="11">SQ_Select</text>
+<rect class="box" x="24" y="168" width="93.1429" height="92" rx="8"/>
+<text class="tt" x="70.5714" y="203.75" text-anchor="middle" font-size="12.5">FROM</text>
+<text class="tl" x="70.5714" y="219.25" text-anchor="middle" font-size="10.5">eval_sfrom</text>
+<text class="tl" x="70.5714" y="234.75" text-anchor="middle" font-size="10.5">连接</text>
+<path class="ar" d="M117.143,214 L126.143,214" marker-end="url(#d2)"/>
+<rect class="box" x="127.143" y="168" width="93.1429" height="92" rx="8"/>
+<text class="tt" x="173.714" y="203.75" text-anchor="middle" font-size="12.5">WHERE</text>
+<text class="tl" x="173.714" y="219.25" text-anchor="middle" font-size="10.5">eval_scond</text>
+<text class="tl" x="173.714" y="234.75" text-anchor="middle" font-size="10.5">bool3</text>
+<path class="ar" d="M220.286,214 L229.286,214" marker-end="url(#d2)"/>
+<rect class="box" x="230.286" y="168" width="93.1429" height="92" rx="8"/>
+<text class="tt" x="276.857" y="203.75" text-anchor="middle" font-size="12.5">GROUP BY</text>
+<text class="tl" x="276.857" y="219.25" text-anchor="middle" font-size="10.5">grouping_part</text>
+<text class="tl" x="276.857" y="234.75" text-anchor="middle" font-size="10.5">canon 键</text>
+<path class="ar" d="M323.429,214 L332.429,214" marker-end="url(#d2)"/>
+<rect class="box" x="333.429" y="168" width="93.1429" height="92" rx="8"/>
+<text class="tt" x="380" y="203.75" text-anchor="middle" font-size="12.5">HAVING</text>
+<text class="tl" x="380" y="219.25" text-anchor="middle" font-size="10.5">逐组</text>
+<text class="tl" x="380" y="234.75" text-anchor="middle" font-size="10.5">bool3</text>
+<path class="ar" d="M426.571,214 L435.571,214" marker-end="url(#d2)"/>
+<rect class="box" x="436.571" y="168" width="93.1429" height="92" rx="8"/>
+<text class="tt" x="483.143" y="203.75" text-anchor="middle" font-size="12.5">SELECT</text>
+<text class="tl" x="483.143" y="219.25" text-anchor="middle" font-size="10.5">eval_sexpr</text>
+<text class="tl" x="483.143" y="234.75" text-anchor="middle" font-size="10.5">组环境</text>
+<path class="ar" d="M529.714,214 L538.714,214" marker-end="url(#d2)"/>
+<rect class="box" x="539.714" y="168" width="93.1429" height="92" rx="8"/>
+<text class="tt" x="586.286" y="203.75" text-anchor="middle" font-size="12.5">DISTINCT</text>
+<text class="tl" x="586.286" y="219.25" text-anchor="middle" font-size="10.5">dedup_on</text>
+<text class="tl" x="586.286" y="234.75" text-anchor="middle" font-size="10.5">canon</text>
+<path class="ar" d="M632.857,214 L641.857,214" marker-end="url(#d2)"/>
+<rect class="box" x="642.857" y="168" width="93.1429" height="92" rx="8"/>
+<text class="tt" x="689.429" y="203.75" text-anchor="middle" font-size="12.5">ORDER BY</text>
+<text class="tl" x="689.429" y="219.25" text-anchor="middle" font-size="10.5">sort_on</text>
+<text class="tl" x="689.429" y="234.75" text-anchor="middle" font-size="10.5">OFFSET/LIMIT</text>
+<text class="tm" x="736" y="150" text-anchor="end" font-size="11">保留失败行（keep_errors）</text>
+<rect class="box acc" x="10" y="316" width="330" height="104" rx="8"/>
+<text class="tt" x="22" y="349" text-anchor="start" font-size="13.5">dialect_of d : dialect (TD d)</text>
+<text class="tl" x="22" y="365.5" text-anchor="start" font-size="11.5">interp_fun · interp_pred · interp_agg</text>
+<text class="tl" x="22" y="382" text-anchor="start" font-size="11.5">canon · order · nulls_smallest</text>
+<text class="tl" x="22" y="398.5" text-anchor="start" font-size="11.5">truth_of_value · eq3 · is_error</text>
+<path class="ar" d="M175,316 L175,280" marker-end="url(#d2)"/>
+<text class="tm" x="183" y="303" text-anchor="start" font-size="11">每一步都读取</text>
+<rect class="box" x="370" y="330" width="160" height="64" rx="8"/>
+<text class="tt" x="450" y="359.25" text-anchor="middle" font-size="13.5">数据库</text>
+<text class="tl" x="450" y="376.25" text-anchor="middle" font-size="12">basesort · instance</text>
+<path class="ar" d="M450,330 L450,280" marker-end="url(#d2)"/>
+<rect class="box" x="560" y="316" width="190" height="104" rx="8"/>
+<text class="tt" x="572" y="357.75" text-anchor="start" font-size="13.5">eval_query_result</text>
+<text class="tl" x="572" y="373.75" text-anchor="start" font-size="11">QR_Rows rows | QR_Error</text>
+<text class="tl" x="572" y="389.75" text-anchor="start" font-size="11">vs_client ⟶ 客户端显示的单元格</text>
+<path class="ar" d="M700,278 L700,314" marker-end="url(#d2)"/>
+</svg></div><div class="foot"><span>SQLFormalSemantics</span><span>8 / 18</span></div></section>
+<section class="slide " id="s9"><h2>三值逻辑，失败即值</h2><ul><li><code>WHERE</code>、<code>ON</code>、<code>HAVING</code>、<code>FILTER</code> 只保留条件为 <code>true3</code> 的行。</li><li>失败（PostgreSQL 中的除零、无效转换、返回多行的标量子查询、不终止的递归）是一个值 <code>error k</code>，永远不是 NULL。</li><li>连接词只有在另一个操作数不能决定结果时才失败：这是唯一与求值顺序无关的选择。</li><li>所有会丢弃行的操作都保留失败行（<code>keep_errors</code>）；<code>eval_query_result</code> 的结果是 <code>QR_Rows</code> 或 <code>QR_Error</code>。</li></ul><div class="foot"><span>SQLFormalSemantics</span><span>9 / 18</span></div></section>
+<section class="slide " id="s10"><h2>定理：一致性与元理论</h2><table class="thm"><thead><tr><th>定理</th><th>文件</th><th>内容</th></tr></thead><tbody><tr><td>sql_full_agree3、sql_full_alg3</td><td>SqlRelateSelect.v、SqlRelateAlg.v</td><td>在 Sql.v 的片段上，SqlFull.v 给出与 Sql.v 及关系代数相同的包</td></tr><tr><td>eval_sorts</td><td>SqlSorts.v</td><td>每一行都具有其查询属性集合中的属性</td></tr><tr><td>scope_query</td><td>SqlScopeQuery.v</td><td>查询只通过它引用的列读取外层块</td></tr><tr><td>eval_rename</td><td>SqlRename.v</td><td>对属性重命名，结果行按相同顺序被重命名</td></tr></tbody></table><p class="note">60 个结果不依赖公理，6 个只用函数外延性：由构建检查。</p><div class="foot"><span>SQLFormalSemantics</span><span>10 / 18</span></div></section>
+<section class="slide " id="s11"><h2>定理：方言与测试预言</h2><table class="thm"><thead><tr><th>定理</th><th>文件</th><th>内容</th></tr></thead><tbody><tr><td>eval_congruence</td><td>SqlCongruence.v</td><td>两条记录在查询所用的一切上一致时，结果行相同</td></tr><tr><td>dialect_refinement、percona_refines_mysql</td><td>Refinement.v</td><td>对不含 VERSION () 的查询，Percona 与 MySQL 相同</td></tr><tr><td>tlp_partition、norec</td><td>Oracles.v</td><td>p、NOT p、p IS NULL 划分全部行；NoREC 计数</td></tr><tr><td>pqs_join、containment_and/or</td><td>SqlFullFacts.v</td><td>SqlFull.v 连接上的 PQS 枢轴与 Pinolo 包含关系</td></tr></tbody></table><p class="note">60 个结果不依赖公理，6 个只用函数外延性：由构建检查。</p><div class="foot"><span>SQLFormalSemantics</span><span>11 / 18</span></div></section>
+<section class="slide " id="s12"><h2>一致性测试流程</h2><div class="fig"><svg class="diagram" viewBox="0 0 776 524" role="img" aria-labelledby="d3-t d3-d" font-family="system-ui, -apple-system, &quot;Segoe UI&quot;, &quot;PingFang SC&quot;, &quot;Hiragino Sans GB&quot;, &quot;Microsoft YaHei&quot;, &quot;Noto Sans CJK SC&quot;, &quot;WenQuanYi Zen Hei&quot;, sans-serif"><title id="d3-t">一致性测试流程</title><desc id="d3-d">把真实引擎录制的结果放到模型中重放。</desc><defs><marker id="d3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<rect class="box" x="10" y="14" width="214" height="42" rx="8"/>
+<text class="tt" x="22" y="40" text-anchor="start" font-size="12">OceanBase mysql_test</text>
+<rect class="box" x="10" y="64" width="214" height="42" rx="8"/>
+<text class="tt" x="22" y="90" text-anchor="start" font-size="12">MySQL · MariaDB mysql-test</text>
+<rect class="box" x="10" y="114" width="214" height="42" rx="8"/>
+<text class="tt" x="22" y="140" text-anchor="start" font-size="12">TiDB integrationtest</text>
+<rect class="box" x="10" y="164" width="214" height="42" rx="8"/>
+<text class="tt" x="22" y="182.25" text-anchor="start" font-size="12">PostgreSQL regress</text>
+<text class="tl" x="22" y="197.75" text-anchor="start" font-size="10.5">pg2result.py</text>
+<rect class="box" x="10" y="214" width="214" height="42" rx="8"/>
+<text class="tt" x="22" y="232.25" text-anchor="start" font-size="12">sqllogictest</text>
+<text class="tl" x="22" y="247.75" text-anchor="start" font-size="10.5">slt2coq.py</text>
+<rect class="box" x="10" y="264" width="214" height="42" rx="8"/>
+<text class="tt" x="22" y="282.25" text-anchor="start" font-size="12">OceanBase 文档（Oracle）</text>
+<text class="tl" x="22" y="297.75" text-anchor="start" font-size="10.5">oradoc2result.py</text>
+<rect class="box" x="10" y="314" width="214" height="42" rx="8"/>
+<text class="tt" x="22" y="332.25" text-anchor="start" font-size="12">引擎缺陷（JSON）</text>
+<text class="tl" x="22" y="347.75" text-anchor="start" font-size="10.5">to_result.py</text>
+<path class="ar" d="M224,35 L246,35"/>
+<path class="ar" d="M224,85 L246,85"/>
+<path class="ar" d="M224,135 L246,135"/>
+<path class="ar" d="M224,185 L246,185"/>
+<path class="ar" d="M224,235 L246,235"/>
+<path class="ar" d="M224,285 L246,285"/>
+<path class="ar" d="M224,335 L246,335"/>
+<path class="ar" d="M246,35 L246,335"/>
+<path class="ar" d="M246,190 L276,190" marker-end="url(#d3)"/>
+<rect class="box strong" x="278" y="110" width="210" height="160" rx="8"/>
+<text class="tt" x="290" y="154.5" text-anchor="start" font-size="13.5">sql2coq.py --dialect D</text>
+<text class="tl" x="290" y="171" text-anchor="start" font-size="11.5">逐个重放脚本</text>
+<text class="tl" x="290" y="187.5" text-anchor="start" font-size="11.5">CREATE / INSERT ⟶ 建表</text>
+<text class="tl" x="290" y="204" text-anchor="start" font-size="11.5">片段之外 ⟶ 跳过，</text>
+<text class="tl" x="290" y="220.5" text-anchor="start" font-size="11.5">其修改的表 ⟶ 不可靠</text>
+<text class="tl" x="290" y="237" text-anchor="start" font-size="11.5">SET ⟶ 会话（with_dialect）</text>
+<path class="ar" d="M383,270 L383,296" marker-end="url(#d3)"/>
+<rect class="box" x="278" y="298" width="210" height="50" rx="8"/>
+<text class="tt" x="383" y="320.25" text-anchor="middle" font-size="13.5">Spec_*.v</text>
+<text class="tl mono" x="383" y="337.25" text-anchor="middle" font-size="12">list spec_case</text>
+<path class="ar" d="M383,348 L383,374" marker-end="url(#d3)"/>
+<rect class="box acc" x="278" y="376" width="210" height="62" rx="8"/>
+<text class="tt" x="290" y="396.75" text-anchor="start" font-size="13.5">compile_spec.sh</text>
+<text class="tl" x="290" y="412.75" text-anchor="start" font-size="11">coqc：vm_compute (diagnose D)</text>
+<text class="tl" x="290" y="428.75" text-anchor="start" font-size="11">SpecRunner.check_case</text>
+<path class="ar" d="M383,438 L383,462" marker-end="url(#d3)"/>
+<rect class="box" x="253" y="464" width="260" height="50" rx="8"/>
+<text class="tt" x="383" y="486.75" text-anchor="middle" font-size="13.5">summary.py</text>
+<text class="tl" x="383" y="502.75" text-anchor="middle" font-size="11">日志 ⟶ CONFORMANCE_SUMMARY.md</text>
+<rect class="box" x="522" y="376" width="228" height="62" rx="8"/>
+<text class="tt" x="534" y="396.75" text-anchor="start" font-size="13.5">超过 FILE_TIMEOUT</text>
+<text class="tl" x="534" y="412.75" text-anchor="start" font-size="11">split_cases.py：逐个用例</text>
+<text class="tl" x="534" y="428.75" text-anchor="start" font-size="11">编译（CASE_TIMEOUT）</text>
+<path class="ar dash" d="M488,398 L520,398" marker-end="url(#d3)"/>
+<path class="ar dash" d="M520,418 L490,418" marker-end="url(#d3)"/>
+<rect class="box" x="522" y="110" width="228" height="66" rx="8"/>
+<text class="tt" x="534" y="132.75" text-anchor="start" font-size="13.5">抽取的解释器</text>
+<text class="tl" x="534" y="148.75" text-anchor="start" font-size="11">build.sh · build_lib.sh（OCaml）</text>
+<text class="tl" x="534" y="164.75" text-anchor="start" font-size="11">失败用例与 vm_compute 相同</text>
+<rect class="box" x="522" y="204" width="228" height="66" rx="8"/>
+<text class="tt" x="534" y="226.75" text-anchor="start" font-size="13.5">live_diff.py</text>
+<text class="tl" x="534" y="242.75" text-anchor="start" font-size="11">在运行中的引擎上跑随机查询</text>
+<text class="tl" x="534" y="258.75" text-anchor="start" font-size="11">PostgreSQL · SQLite · MariaDB</text>
+<path class="ar" d="M522,237 L490,237" marker-end="url(#d3)"/>
+<path class="ar" d="M636,204 L636,178" marker-end="url(#d3)"/>
+<path class="ar" d="M488,323 L766,323 L766,143 L752,143" marker-end="url(#d3)"/>
+</svg></div><div class="foot"><span>SQLFormalSemantics</span><span>12 / 18</span></div></section>
+<section class="slide " id="s13"><h2>跳过，绝不近似</h2><ul><li>片段之外的语句被跳过；它修改的表变为不可靠，读取这些表的查询也一并跳过。</li><li>因此失败意味着模型与引擎确有分歧；通过意味着结果被重现。</li><li>逐个用例判定：无序结果按包比较；有序结果逐行比较，或判断是否为允许的并列顺序；没有 <code>ORDER BY</code> 的 <code>LIMIT</code> 按子包比较；引擎报错的用例在模型中必须被拒绝或失败。</li><li>同样的用例换一个方言就会失败（OceanBase 前 71 个用例中有 21 个在 PostgreSQL 下失败）：框架具有区分能力。</li></ul><div class="foot"><span>SQLFormalSemantics</span><span>13 / 18</span></div></section>
+<section class="slide " id="s14"><h2>测试套件的结果</h2><table class=""><thead><tr><th>测试套件</th><th>方言</th><th class="num">已翻译</th><th class="num">失败</th><th class="num">未运行</th><th class="num">通过</th></tr></thead><tbody><tr><td>OceanBase 测试套件</td><td>OceanBaseMySQL</td><td class="num">773</td><td class="num">0</td><td class="num">0</td><td class="num">773</td></tr><tr><td>PostgreSQL 回归测试</td><td>PostgreSQL</td><td class="num">524</td><td class="num">1</td><td class="num">1</td><td class="num">522</td></tr><tr><td>MariaDB mysql-test（44 个文件）</td><td>MariaDB</td><td class="num">447</td><td class="num">2</td><td class="num">36</td><td class="num">409</td></tr><tr><td>TiDB integrationtest</td><td>TiDB</td><td class="num">2739</td><td class="num">86</td><td class="num">14</td><td class="num">2639</td></tr><tr><td>MySQL mysql-test</td><td>MySQL</td><td class="num">1591</td><td class="num">59</td><td class="num">0</td><td class="num">1532</td></tr></tbody></table><p class="note">docs/CONFORMANCE_SUMMARY.md（PR 76 的各次运行）</p><div class="foot"><span>SQLFormalSemantics</span><span>14 / 18</span></div></section>
+<section class="slide " id="s15"><h2>更多证据</h2><div class="grid3"><div class="card"><h3>sqllogictest</h3><p>SQLite、PostgreSQL、MySQL 和 OceanBase MySQL 模式均为 0 失败（每个方言 9600 个随机表达式；其中三个方言另有 7200 个连接、分组和子查询的查询）。</p></div><div class="card"><h3>运行中的引擎</h3><p>PostgreSQL 16.15、SQLite 3.45、MariaDB 10.11：各 1000 个随机查询，0 个差异。</p></div><div class="card"><h3>引擎缺陷</h3><p>TiDB、MariaDB、MySQL 的 6 个已确认逻辑缺陷；被重放的 4 个在模型中都得到正确结果。</p></div></div><p class="note">来源：docs/CONFORMANCE.md、docs/ENGINE_BUGS.md。</p><div class="foot"><span>SQLFormalSemantics</span><span>15 / 18</span></div></section>
+<section class="slide " id="s16"><h2>信任基础</h2><ul><li>定理依赖 Coq 内核；示例和运行依赖 <code>vm_compute</code>（抽取的 OCaml 解释器经检查与之一致）。</li><li>方言记录是模型而不是定理：其条目注明出处，一致性运行是其忠实性的证据。</li><li>翻译器 <code>sql2coq.py</code> 未经验证；它跳过自己不理解的内容，并有自己的回归测试。</li></ul><div class="foot"><span>SQLFormalSemantics</span><span>16 / 18</span></div></section>
+<section class="slide " id="s17"><h2>接下来</h2><p>据 docs/TODO.md 第 9 阶段和 docs/OPEN_ISSUES.md：</p><ul><li>扩大运行范围：其他字符集、重放中的事务和表修改、解析器的缺口；</li><li>模型可以修复的失败：<code>STR_TO_DATE</code>、数值上下文中的 <code>GREATEST</code>、TiDB 的时间戳字面量；</li><li>模型与证明：关系定理中带类型的 NULL、MariaDB 窗口的增量聚合、超长数字，先 DuckDB 后 CockroachDB；</li><li>I12：把 MySQL 方言与 SQLMRLab 发现的 MySQL 8.4.13 行为对照。</li></ul><div class="foot"><span>SQLFormalSemantics</span><span>17 / 18</span></div></section>
+<section class="slide " id="s18"><h2>延伸阅读</h2><div class="grid2"><div class="card"><h3>手册</h3><p>docs/handbook/handbook.zh.md：逐个文件讲解代码</p></div><div class="card"><h3>网页</h3><p>docs/site/index.zh.html</p></div><div class="card"><h3>设计记录</h3><p>docs/DIALECTS.md、docs/CONFORMANCE.md、docs/OPEN_ISSUES.md、docs/TODO.md</p></div><div class="card"><h3>构建</h3><p>用 Coq 8.15 执行 <code>make</code>；CI 检查见手册第 3 节</p></div></div><div class="foot"><span>SQLFormalSemantics</span><span>18 / 18</span></div></section>
+</div>
+<div class="hint">← → / 空格</div>
+<script>
+(function () {
+  var slides = Array.prototype.slice.call(document.querySelectorAll('.slide'));
+  var deck = document.querySelector('.deck');
+  var i = 0;
+  function fromHash() { var n = parseInt((location.hash || '').replace('#', ''), 10); return isNaN(n) ? 0 : Math.max(0, Math.min(slides.length - 1, n - 1)); }
+  function show(n) {
+    i = Math.max(0, Math.min(slides.length - 1, n));
+    slides.forEach(function (s, k) { s.classList.toggle('on', k === i); });
+    if (history.replaceState) history.replaceState(null, '', '#' + (i + 1));
+  }
+  function fit() {
+    var s = Math.min(window.innerWidth / 1280, window.innerHeight / 720);
+    deck.style.transform = 'translate(' + (window.innerWidth - 1280 * s) / 2 + 'px,' + (window.innerHeight - 720 * s) / 2 + 'px) scale(' + s + ')';
+  }
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ' || e.key === 'Enter') { show(i + 1); e.preventDefault(); }
+    else if (e.key === 'ArrowLeft' || e.key === 'PageUp' || e.key === 'Backspace') { show(i - 1); e.preventDefault(); }
+    else if (e.key === 'Home') { show(0); } else if (e.key === 'End') { show(slides.length - 1); }
+  });
+  document.addEventListener('click', function (e) {
+    if (e.target.closest('a')) return;
+    if (e.clientX > window.innerWidth / 2) show(i + 1); else show(i - 1);
+  });
+  window.addEventListener('resize', fit);
+  window.addEventListener('hashchange', function () { show(fromHash()); });
+  fit(); show(fromHash());
+})();
+</script>
+</body>
+</html>
