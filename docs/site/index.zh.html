@@ -96,7 +96,7 @@ svg.diagram .ah { fill: var(--muted); }
 <div class="wrap hero">
   <h1>SQLFormalSemantics</h1>
   <p class="lead">用 Coq 写成的可执行 SQL 查询形式语义：一个通用核心，八个引擎各对应一条方言记录；定理针对的正是被执行的那个函数；并以各引擎自己的测试套件检验一致性。</p>
-  <p class="meta">分支 feature/pipeline-dev，提交 79e0829（2026 年 11 月）。文中数字均来自旁注的仓库文档。</p>
+  <p class="meta">分支 feature/pipeline-dev，提交 9773c5f，代码与 79e0829 相同（2026 年 11 月）。文中数字均来自旁注的仓库文档。</p>
   <div class="buttons"><a class="btn primary" href="../handbook/handbook.zh.md">手册</a><a class="btn" href="../slides/slides.zh.html">幻灯片</a></div>
 </div>
 
@@ -256,6 +256,8 @@ svg.diagram .ah { fill: var(--muted); }
   <h2>证明了什么</h2>
   <div class="prose"><p>60 个结果不依赖任何公理，6 个只使用函数外延性；两者都由构建检查（src/testing/Assumptions.v、AssumptionsExt.v）。</p></div>
   <dl class="items"><dt>与论文一致</dt><dd><code>sql_full_agree3</code>、<code>sql_full_alg3</code>：在 <code>Sql.v</code> 的片段上，SqlFull.v 给出与论文语义及关系代数相同的包。</dd><dt>元理论</dt><dd><code>eval_sorts</code>（结果行具有查询的属性集合）、<code>scope_query</code>（查询只通过它引用的列依赖外层块）、<code>eval_rename</code>（属性名无关紧要）。</dd><dt>方言</dt><dd><code>eval_congruence</code> 与 <code>dialect_refinement</code>：在查询所用之处一致的方言给出相同的行；<code>percona_refines_mysql</code>、<code>version_eval</code>。</dd><dt>测试工具的预言</dt><dd><code>tlp_partition</code>、<code>norec</code>、<code>pqs_join</code>、<code>containment_and</code>、<code>max_filter_le</code>：TLP、NoREC、PQS、Pinolo 和 ValScope 所依赖的关系。</dd><dt>定律</dt><dd>连接、<code>UNION ALL</code>、<code>DISTINCT</code>、窗口框架、<code>ROLLUP</code> 作为分组集、日历换算。</dd></dl>
+  <h3 style="margin-top:26px">SQLMRLab 的使用</h3>
+  <div class="prose"><p>SQLMRLab 以子模块形式引入本库，并在它自己的仓库中证明：它的蜕变关系在 MySQL 8.4 记录下对 <code>SqlFull.v</code> 成立；它测试的每条规范文本（查询或值查询，数据为整数和二进制排序规则下的字符串）在 MySQL 8.4 记录和 MariaDB 记录下都得到 <code>eval_squery</code> 给出的行。它在运行中用一个求值器计算这些行，该求值器借助 SqlInduction.v 的归纳原理 <code>ind_q</code> 被证明与 <code>eval_squery</code> 相等（SQLMRLab 3167ef9）。</p></div>
 </div></section>
 
 <section id="conformance"><div class="wrap">
@@ -341,7 +343,7 @@ svg.diagram .ah { fill: var(--muted); }
 <section id="next"><div class="wrap">
   <h2>接下来</h2>
   <div class="prose"><p>据 docs/TODO.md 第 9 阶段和 docs/OPEN_ISSUES.md：</p></div>
-  <ul class="plain prose"><li>扩大运行范围：其他字符集、重放中的事务和表修改、解析器的缺口；</li><li>模型可以修复的失败：<code>STR_TO_DATE</code>、数值上下文中的 <code>GREATEST</code>、TiDB 的时间戳字面量；</li><li>模型与证明：关系定理中带类型的 NULL、MariaDB 窗口的增量聚合、超长数字，先 DuckDB 后 CockroachDB；</li><li>I12：把 MySQL 方言与 SQLMRLab 发现的 MySQL 8.4.13 行为对照。</li></ul>
+  <ul class="plain prose"><li>扩大运行范围：其他字符集、重放中的事务和表修改、解析器的缺口；</li><li>模型可以修复的失败：<code>STR_TO_DATE</code>、数值上下文中的 <code>GREATEST</code>、TiDB 的时间戳字面量；</li><li>模型与证明：关系定理中带类型的 NULL、MariaDB 窗口的增量聚合、超长数字，先 DuckDB 后 CockroachDB；</li><li>I12：把 MySQL 方言与 SQLMRLab 发现的 MySQL 8.4.13 行为对照，包括其桥接层遇到的八个疑似缺陷和后来在其规范文本路径上遇到的四个。</li></ul>
 </div></section>
 </main>
 <footer><div class="wrap">手册逐个文件讲解代码，并附有指向仓库的链接。 <a href="../handbook/handbook.zh.md">手册</a> · <a href="../slides/slides.zh.html">幻灯片</a> · <a href="index.en.html" hreflang="en">English</a></div></footer>
