@@ -292,13 +292,15 @@ Decision (iteration 5): option (a). Reopen if a result which depends on the stor
 engine row by row.
 
 
-## I12 — MySQL 8.4.13 behaviours met by SQLMRLab's bridge — OPEN (to compare with the MySQL dialect)
+## I12 — MySQL 8.4.13 behaviours met by SQLMRLab — OPEN (to compare with the MySQL dialect)
 
 SQLMRLab (`github.com/FMClub/SQLMRLab`, `rocq/bridge/`) proves metamorphic relations between queries in
-`SqlFull.v` with the MySQL dialect and runs them, through ValScope's checker, on MySQL 8.4.13. Its audits (rounds 15
-to 23, November 2026) ran some 165,000 queries of an integer fragment against an evaluator of their own and against
-the server. Three groups of findings concern this repository. None of them was checked against the model here; each
-entry says what would have to be checked.
+`SqlFull.v` with the MySQL dialect and runs them on MySQL 8.4.13: at first through ValScope's checker (its bridge),
+and since 2026-11-27 through its own mutator of canonical SQL texts, which since its stage 9, part 2 (2026-11-30)
+is its only one. The audits of the bridge (rounds 15 to 23, November 2026) ran some 165,000 queries of an integer
+fragment against an evaluator of their own and against the server; three groups of their findings concern this
+repository. The path of canonical texts met four more wrong behaviours of the server (group 4). None of them was
+checked against the model here; each entry says what would have to be checked.
 
 **1. Types of the columns of a set operation.** The bridge relies on `unify_rows` keeping the keys of values
 (`unify_keeps_keys` in SQLMRLab's `rocq/bridge/Unify.v`). On the server:
@@ -318,7 +320,8 @@ translator here already reads the `BETWEEN` bound as MySQL does (`tools/spec/sql
 bound of `BETWEEN`); the other three were not checked.
 
 **3. Candidate engine defects.** Eight wrong results of MySQL 8.4.13, each with a script, are recorded in ValScope as
-`issues/025` to `issues/032` (branch `bridge/mysql-defects-and-audit-status` of `github.com/FMClub/ValScope`): `!!x`
+`issues/025` to `issues/032` (on its branch `feature/pipeline-dev` since 2026-11-27, from
+`github.com/FMClub/ValScope` pull request 9): `!!x`
 read as `!x`; a correlated `EXCEPT ALL` under `EXISTS`; `EXCEPT` / `INTERSECT` in a derived table matching a NULL with
 a `NOT NULL` value (a form of ValScope's 008); a `SELECT *` operand of `INTERSECT` under `EXISTS`; a correlated `MIN`
 over a left join and a further join; a constant item of a derived table on the NULL side of a left join; `IN` over a
@@ -326,3 +329,30 @@ grouped sub-query with `HAVING`; a left join whose `ON` is an `IN` over an empty
 `docs/ENGINE_BUGS.md`, whose entries need a correct result stated by a fix or by the developers: none of them was
 reported upstream. Options: replay them with `tools/spec/engine_bugs/run.sh` as cases where the model's result is
 the expected one, or wait for upstream reports.
+
+**4. Later findings on SQLMRLab's path of canonical texts.** SQLMRLab tested MySQL 8.4.13 with its mutator of
+canonical SQL texts, the rows of each text also computed in Rocq by its reference evaluator. The source of each finding is SQLMRLab's `doc/mysql-findings.md`, in the section named, which gives
+the smallest script found. Each was tried on 8.4.13 only, none was reported upstream, and whether MySQL knows it
+was not looked up.
+- *A semi-join inside the inner side of a left join loses the NULL padding* (section 5, from the check of the
+  reference evaluator on 2026-11-28: 39 texts). `t AS x0 LEFT JOIN (t AS x1 JOIN t AS x2 ON x1.a IN (SELECT a FROM s
+  WHERE b IS NULL)) ON TRUE` over two rows of `t` returns 8 rows; the `IN` is never true, so SQL gives the two rows
+  of `x0` NULL-extended. `semijoin=off` or `materialization=off` removes the difference.
+- *A statement on which `mysqld` ends with SIGSEGV* (section 4, from the fuzz of canonical texts on 2026-11-27, seed
+  93): `SELECT x.c1 FROM (SELECT d.c0 AS c1 FROM (SELECT b AS c0 FROM r) AS d) AS x WHERE TRUE OR x.c1 IN (SELECT
+  x.c1 FROM (SELECT b AS c0 FROM r) AS e)` over a table `r` of one row. It needs the merge of derived tables
+  (`NO_MERGE(x)` avoids it). A crash, not a result: no semantics is needed to call it a fault.
+- *A view that drops an `ALL`* (section 7, from the comparison of the server's echo of 2,000 generated texts with
+  SQLMRLab's reading on 2026-11-29). The server answers `( ( SELECT x FROM a ) EXCEPT ALL ( SELECT x FROM b ) )
+  EXCEPT ( SELECT x FROM e )` right, but stores the view of it as `A except B except C`, another query, so the view
+  answers otherwise. It concerns the text the server stores, not the result of the query.
+- *A correlated `EXISTS` over a join, in the `ON` of a left join, duplicates the joined rows* (section 8, from the
+  campaign of 2026-11-29). `SELECT COUNT(*) FROM t AS x LEFT JOIN t AS y ON EXISTS (SELECT 1 FROM s JOIN t AS z ON
+  s.a = z.a WHERE x.a > -2)` on the data of the script gives 13 where SQL gives 7 (MariaDB 13.0.2 answers 7);
+  `semijoin=off` or `duplicateweedout=off` removes it. It is near 032 but another failure: 032 is not removed by
+  `duplicateweedout=off`.
+
+The same file records that 030 of group 3 was met again by a relation proved over `SqlFull.v` (section 4), and a
+refusal: error 1054 for a qualified grouping column named in `HAVING` when another grouping column has the same
+column name (section 6), which costs tests, not results. Options for the first and the last item of group 4, which
+are wrong results: replay them as the cases of group 3 would be.

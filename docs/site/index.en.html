@@ -96,7 +96,7 @@ svg.diagram .ah { fill: var(--muted); }
 <div class="wrap hero">
   <h1>SQLFormalSemantics</h1>
   <p class="lead">An executable formal semantics of SQL queries in Coq: one core, eight engines as dialect records, theorems about the same function that runs, and conformance with the engines’ own test suites.</p>
-  <p class="meta">Branch feature/pipeline-dev, commit 79e0829 (November 2026). Numbers come from the documents of the repository named beside them.</p>
+  <p class="meta">Branch feature/pipeline-dev, commit 9773c5f, with the code of 79e0829 (November 2026). Numbers come from the documents of the repository named beside them.</p>
   <div class="buttons"><a class="btn primary" href="../handbook/handbook.en.md">Handbook</a><a class="btn" href="../slides/slides.en.html">Slides</a></div>
 </div>
 
@@ -256,6 +256,8 @@ svg.diagram .ah { fill: var(--muted); }
   <h2>What is proved</h2>
   <div class="prose"><p>60 results use no axiom and 6 use only functional extensionality; the build checks both (src/testing/Assumptions.v, AssumptionsExt.v).</p></div>
   <dl class="items"><dt>Agreement with the paper</dt><dd><code>sql_full_agree3</code>, <code>sql_full_alg3</code>: on the fragment of <code>Sql.v</code>, SqlFull.v gives the bag of the paper’s semantics and of the relational algebra.</dd><dt>Metatheory</dt><dd><code>eval_sorts</code> (rows have the sort of their query), <code>scope_query</code> (a query depends on outer blocks only through the columns it names), <code>eval_rename</code> (names of attributes do not matter).</dd><dt>Dialects</dt><dd><code>eval_congruence</code> and <code>dialect_refinement</code>: dialects which agree on what a query uses give it the same rows; <code>percona_refines_mysql</code>, <code>version_eval</code>.</dd><dt>Oracles of testing tools</dt><dd><code>tlp_partition</code>, <code>norec</code>, <code>pqs_join</code>, <code>containment_and</code>, <code>max_filter_le</code>: the relations which TLP, NoREC, PQS, Pinolo and ValScope rely on.</dd><dt>Laws</dt><dd>joins, <code>UNION ALL</code>, <code>DISTINCT</code>, window frames, <code>ROLLUP</code> as grouping sets, the calendar conversions.</dd></dl>
+  <h3 style="margin-top:26px">Used by SQLMRLab</h3>
+  <div class="prose"><p>SQLMRLab builds the library as a submodule and proves, in its own repository, its metamorphic relations over <code>SqlFull.v</code> in the MySQL 8.4 record, and that every canonical text it tests, of a query or a value query, over integers and strings of the binary collation, has the rows <code>eval_squery</code> gives it, in the MySQL 8.4 and the MariaDB records. Its runs compute those rows with an evaluator proved equal to <code>eval_squery</code> by the induction principle <code>ind_q</code> of SqlInduction.v (SQLMRLab 3167ef9).</p></div>
 </div></section>
 
 <section id="conformance"><div class="wrap">
@@ -341,7 +343,7 @@ svg.diagram .ah { fill: var(--muted); }
 <section id="next"><div class="wrap">
   <h2>What comes next</h2>
   <div class="prose"><p>From docs/TODO.md phase 9 and docs/OPEN_ISSUES.md:</p></div>
-  <ul class="plain prose"><li>wider runs: other character sets, transactions and table changes in the replay, parser gaps;</li><li>the failures the model can fix: <code>STR_TO_DATE</code>, <code>GREATEST</code> in a numeric context, TiDB’s timestamp literals;</li><li>model and proofs: typed NULLs in the relation theorems, MariaDB’s incremental window aggregates, very long numbers, DuckDB then CockroachDB;</li><li>I12: compare the MySQL dialect with the MySQL 8.4.13 behaviours found by SQLMRLab.</li></ul>
+  <ul class="plain prose"><li>wider runs: other character sets, transactions and table changes in the replay, parser gaps;</li><li>the failures the model can fix: <code>STR_TO_DATE</code>, <code>GREATEST</code> in a numeric context, TiDB’s timestamp literals;</li><li>model and proofs: typed NULLs in the relation theorems, MariaDB’s incremental window aggregates, very long numbers, DuckDB then CockroachDB;</li><li>I12: compare the MySQL dialect with the MySQL 8.4.13 behaviours found by SQLMRLab, eight candidate defects met by its bridge and four met later on its path of canonical texts.</li></ul>
 </div></section>
 </main>
 <footer><div class="wrap">The handbook explains the code file by file, with links into the repository. <a href="../handbook/handbook.en.md">Handbook</a> · <a href="../slides/slides.en.html">Slides</a> · <a href="index.zh.html" hreflang="zh-CN">Chinese</a></div></footer>

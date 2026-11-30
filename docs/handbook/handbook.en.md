@@ -7,9 +7,11 @@ main definitions and theorems with their files, how to build, test and run the c
 trusted. Every file or folder named below is a relative link into the repository, so a reader with a checkout can
 click through to it.
 
-It describes the branch `feature/pipeline-dev` at commit `79e0829` (November 2026). The numbers it quotes come
-from files of the repository, each named where it is used. Section 15 lists what is in progress and what will
-change next.
+It describes the branch `feature/pipeline-dev` at commit `9773c5f` (November 2026), the merge of pull requests
+#80 and #81, which added this handbook, the web page and the slides; the code and the other documents are those of
+`79e0829`. What it says about SQLMRLab follows SQLMRLab's branch `feature/pipeline-dev` at `3167ef9`. The numbers
+it quotes come from files of the repository, each named where it is used. Section 15 lists what is in progress and
+what will change next.
 
 ## Contents
 
@@ -57,9 +59,17 @@ model ([tools/spec](../../tools/spec/)), an extracted OCaml interpreter ([tools/
 and generators and checks for the documentation of the function tables
 ([tools/functions](../../tools/functions/), [tools/docs](../../tools/docs/)).
 
-The library is developed as a submodule of SQLMRLab, which builds it as its library `sqlfs` and proves metamorphic
-relations of queries over `SqlFull.v` with the MySQL dialect ([OPEN_ISSUES.md](../OPEN_ISSUES.md), I12). This
-handbook is about the library alone.
+The library is developed as a submodule of SQLMRLab, which builds it as its library `sqlfs` (without
+`src/testing/`) and does three things with `SqlFull.v`, all in its own repository: it proves metamorphic relations
+of queries over `SqlFull.v` in the MySQL 8.4 record (`MySQL84` of [Versions.v](../../src/data/dialects/Versions.v));
+it proves that every canonical text it tests, of a query or of a value query (aggregates, `GROUP BY`, `HAVING`),
+has the rows `eval_squery` gives its translation, on databases of integers, NULL and strings of the binary
+collation `utf8mb4_0900_bin` (with no string in arithmetic and no result beyond BIGINT), in the MySQL 8.4 record
+and, through a congruence of the evaluator over two records that agree on the values it uses, in
+the MariaDB record (`MariaDB` of [MariaDB.v](../../src/data/dialects/MariaDB.v)); and it computes those rows in its
+runs with a faster evaluator, proved equal to `eval_squery` with the induction principle of
+[SqlInduction.v](../../src/data/sql/SqlInduction.v). The behaviours of MySQL 8.4.13 it met that concern this
+library are in [OPEN_ISSUES.md](../OPEN_ISSUES.md), I12. This handbook is about the library alone.
 
 ## 2. Repository map
 
@@ -356,7 +366,8 @@ and the error `division by zero` in PostgreSQL.
   (`stype`) of expressions and columns, and the common type of the branches of `UNION`, `CASE` and `COALESCE`
   computed by each family (`common_type_of`; `None` is the error of the engine).
 - [SqlInduction.v](../../src/data/sql/SqlInduction.v): an induction principle on the mutual syntax (`ind_q`),
-  which the congruence, scoping and renaming proofs use.
+  which the congruence, scoping and renaming proofs use (and, outside this repository, SQLMRLab's proof that its
+  faster evaluator equals `eval_squery`).
 
 ## 7. Values and the concrete instance
 
@@ -784,10 +795,18 @@ I5); I7 of `OPEN_ISSUES.md` says a recursion beyond `rec_fuel` returns the rows 
 
 ## 15. State and what changes next
 
-**State at this commit** (`79e0829`): the last merged work is PR 76 (TODO phase 9: the session changes followed by
-the harness, `WITH RECURSIVE` in the translator, MySQL functions, static errors, stable case identifiers, UTF-8
-strings up to U+02FF), and two additions to [OPEN_ISSUES.md](../OPEN_ISSUES.md) I12 (MySQL 8.4.13 behaviours met by
-SQLMRLab's bridge) and to [AGENTS.md](../../AGENTS.md). No work on this repository is in flight at this commit.
+**State at this commit** (`9773c5f`, the documentation merged by pull requests #80 and #81 over the code of
+`79e0829`): the last merged work on the code is PR 76 (TODO phase 9: the session changes followed by the harness,
+`WITH RECURSIVE` in the translator, MySQL functions, static errors, stable case identifiers, UTF-8 strings up to
+U+02FF), with two additions to [OPEN_ISSUES.md](../OPEN_ISSUES.md) I12 (MySQL 8.4.13 behaviours met by SQLMRLab's
+bridge) and to [AGENTS.md](../../AGENTS.md). Since then I12 also lists the candidate defects of MySQL 8.4.13 that
+SQLMRLab found later on its path of canonical texts (its group 4). No work on this repository is in flight.
+
+**SQLMRLab's use** (at SQLMRLab `3167ef9`; section [1](#1-what-the-library-is)): its agreement with `SqlFull.v`
+now covers strings of the binary collation and value queries, in the MySQL 8.4 and the MariaDB records, and its
+runs evaluate `SqlFull.v` with a faster evaluator proved equal to `eval_squery` by `ind_q`. Nothing here changed
+for this. A change to `eval_squery`, to the records `MySQL84` and `MariaDB`, or to `ind_q` would have to be
+followed by those proofs in SQLMRLab.
 
 **Next**, from [TODO.md](../TODO.md) phase 9 and [OPEN_ISSUES.md](../OPEN_ISSUES.md):
 
@@ -801,7 +820,8 @@ SQLMRLab's bridge) and to [AGENTS.md](../../AGENTS.md). No work on this reposito
 - maintenance: an explicit representation of the special `numeric` values (9.19), a conformance smoke test in CI
   (9.22), splitting `sql2coq.py` (9.23);
 - I12: compare the MySQL dialect with the MySQL 8.4.13 behaviours found by SQLMRLab (the types of the columns of set
-  operations, the grammar, eight candidate engine defects).
+  operations, the grammar, eight candidate engine defects met by its bridge and four met later on its path of
+  canonical texts).
 
 When SQLMRLab moves its submodule pointer past new work here, this handbook, the web page and the slides should be
 updated from the new state of the documents named above.

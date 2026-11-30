@@ -4,7 +4,7 @@
 
 本手册讲解 SQLFormalSemantics（简称 sqlfs）的代码：各部分做什么、彼此如何衔接、主要的定义与定理及其所在文件、如何构建、测试和运行一致性测试，以及哪些部分是被信任的。下文提到的每个文件或目录都是指向仓库内的相对链接，本地检出后可以直接点开。
 
-本手册描述的是 `feature/pipeline-dev` 分支的提交 `79e0829`（2026 年 11 月）。文中引用的数字都来自仓库中的文件，并在引用处注明出处。第 15 节列出正在进行的工作和接下来会变化的内容。
+本手册描述的是 `feature/pipeline-dev` 分支的提交 `9773c5f`（2026 年 11 月），即 pull request #80 和 #81 的合并，它们加入了本手册、网页和幻灯片；代码和其余文档与 `79e0829` 相同。文中关于 SQLMRLab 的说法以 SQLMRLab 的 `feature/pipeline-dev` 分支、提交 `3167ef9` 为准。文中引用的数字都来自仓库中的文件，并在引用处注明出处。第 15 节列出正在进行的工作和接下来会变化的内容。
 
 ## 目录
 
@@ -36,7 +36,7 @@ SQLFormalSemantics 是用 Coq（8.15 版；Coq 现已更名为 Rocq）写成的�
 
 语义之外还有：把真实数据库录制下来的测试套件放到模型中重放的一致性测试框架（[tools/spec](../../tools/spec/)），抽取得到的 OCaml 解释器（[tools/extraction](../../tools/extraction/)），以及函数表文档的生成与检查工具（[tools/functions](../../tools/functions/)、[tools/docs](../../tools/docs/)）。
 
-本库作为 SQLMRLab 的子模块开发。SQLMRLab 把它构建为名为 `sqlfs` 的库，并在 `SqlFull.v` 上用 MySQL 方言证明查询之间的蜕变关系（[OPEN_ISSUES.md](../OPEN_ISSUES.md) 的 I12）。本手册只讨论本库。
+本库作为 SQLMRLab 的子模块开发。SQLMRLab 把它构建为名为 `sqlfs` 的库（不含 `src/testing/`），并在自己的仓库里用 `SqlFull.v` 做三件事：在 MySQL 8.4 记录（[Versions.v](../../src/data/dialects/Versions.v) 中的 `MySQL84`）上证明查询之间的蜕变关系；证明它测试的每条规范文本（查询，或带聚合、`GROUP BY`、`HAVING` 的值查询）都与其翻译结果经 `eval_squery` 求得的行相同，前提是数据库只含整数、NULL 和二进制排序规则 `utf8mb4_0900_bin` 下的字符串（算术中不出现字符串，结果不超出 BIGINT），这一结论在 MySQL 8.4 记录上成立，并借助"两条记录在所用值上一致时求值结果相同"的合同性，也在 MariaDB 记录（[MariaDB.v](../../src/data/dialects/MariaDB.v) 中的 `MariaDB`）上成立；运行时用一个更快的求值器计算这些行，该求值器借助 [SqlInduction.v](../../src/data/sql/SqlInduction.v) 的归纳原理被证明与 `eval_squery` 相等。它遇到的与本库有关的 MySQL 8.4.13 行为记录在 [OPEN_ISSUES.md](../OPEN_ISSUES.md) 的 I12 中。本手册只讨论本库。
 
 ## 2. 仓库结构
 
@@ -255,7 +255,7 @@ make clean
 - [SqlWellFormed.v](../../src/data/sql/SqlWellFormed.v)、[SqlScoping.v](../../src/data/sql/SqlScoping.v)：查询的良构性以及表达式和条件的作用域。
 - [SqlSorts.v](../../src/data/sql/SqlSorts.v)：查询及其行的属性集合（`eval_sorts`）。
 - [Typing.v](../../src/data/dialects/Typing.v)、[TypeOf.v](../../src/data/dialects/TypeOf.v)：表达式和列的静态类型（`stype`），以及各数据库家族对 `UNION`、`CASE`、`COALESCE` 各分支计算公共类型的方式（`common_type_of`；`None` 表示引擎报错）。
-- [SqlInduction.v](../../src/data/sql/SqlInduction.v)：互递归语法上的归纳原理（`ind_q`），合同性、作用域和重命名的证明都用到它。
+- [SqlInduction.v](../../src/data/sql/SqlInduction.v)：互递归语法上的归纳原理（`ind_q`），合同性、作用域和重命名的证明都用到它（在本仓库之外，SQLMRLab 证明其更快的求值器等于 `eval_squery` 时也用到它）。
 
 ## 7. 值与具体实例
 
@@ -572,7 +572,9 @@ python3 tools/spec/summary.py LABEL:DIALECT:LOG[:seq] ...                 # 汇�
 
 ## 15. 现状与后续变化
 
-**本提交（`79e0829`）的状态**：最近合并的工作是 PR 76（TODO 第 9 阶段：测试框架跟随会话变更、翻译器支持 `WITH RECURSIVE`、MySQL 函数、静态错误、稳定的用例标识、U+02FF 以内的 UTF-8 字符串），以及对 [OPEN_ISSUES.md](../OPEN_ISSUES.md) I12（SQLMRLab 桥接层遇到的 MySQL 8.4.13 行为）和 [AGENTS.md](../../AGENTS.md) 的补充。在本提交上，本仓库没有正在进行中的工作。
+**本提交（`9773c5f`，即 pull request #80 和 #81 在 `79e0829` 的代码之上合并的文档）的状态**：最近合并的代码工作是 PR 76（TODO 第 9 阶段：测试框架跟随会话变更、翻译器支持 `WITH RECURSIVE`、MySQL 函数、静态错误、稳定的用例标识、U+02FF 以内的 UTF-8 字符串），以及对 [OPEN_ISSUES.md](../OPEN_ISSUES.md) I12（SQLMRLab 桥接层遇到的 MySQL 8.4.13 行为）和 [AGENTS.md](../../AGENTS.md) 的补充。此后 I12 还列出了 SQLMRLab 后来在其规范文本路径上发现的 MySQL 8.4.13 疑似缺陷（第 4 组）。本仓库没有正在进行中的工作。
+
+**SQLMRLab 的使用**（以 SQLMRLab `3167ef9` 为准；见第 [1](#1-这个库是什么) 节）：它与 `SqlFull.v` 的一致性证明现已覆盖二进制排序规则下的字符串和值查询，并同时用于 MySQL 8.4 记录和 MariaDB 记录；它在运行中用一个借助 `ind_q` 证明与 `eval_squery` 相等的更快求值器来计算 `SqlFull.v` 的结果。本库并未为此改动。若修改 `eval_squery`、`MySQL84` 和 `MariaDB` 两条记录或 `ind_q`，SQLMRLab 中的这些证明也须随之跟进。
 
 **接下来**，据 [TODO.md](../TODO.md) 第 9 阶段和 [OPEN_ISSUES.md](../OPEN_ISSUES.md)：
 
@@ -580,6 +582,6 @@ python3 tools/spec/summary.py LABEL:DIALECT:LOG[:seq] ...                 # 汇�
 - 模型可以修复的失败：数值上下文中的 `GREATEST`、`STR_TO_DATE`（9.9b）、静态错误（9.10）、TiDB 的双精度数（9.12）、9.1 暴露出的 TiDB 用例（9.25）；
 - 模型与证明：关系定理中带类型的 NULL（9.14）、MariaDB 的增量聚合（9.15）、长数字（9.16）、I9 台账中的缺口（9.17）、先 DuckDB 后 CockroachDB（9.18、D1）；
 - 维护：特殊 `numeric` 值的显式表示（9.19）、CI 中的一致性冒烟测试（9.22）、拆分 `sql2coq.py`（9.23）；
-- I12：把 MySQL 方言与 SQLMRLab 发现的 MySQL 8.4.13 行为对照（集合运算结果列的类型、语法、八个疑似引擎缺陷）。
+- I12：把 MySQL 方言与 SQLMRLab 发现的 MySQL 8.4.13 行为对照（集合运算结果列的类型、语法、其桥接层遇到的八个疑似引擎缺陷，以及后来在其规范文本路径上遇到的四个）。
 
 当 SQLMRLab 把子模块指针移到本仓库的新工作之后，应依据上面列出的文档的新状态更新本手册、网页和幻灯片。
