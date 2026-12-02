@@ -545,6 +545,7 @@ Definition OceanBaseOracle : vsem :=
           (fun _ => false)
           (fun _ _ l => l)
           (fun l => l)
+          (fun v => v) (fun v => v)
           (fun _ => None)
           NullValues.value_of_rat
           Cell_Value.

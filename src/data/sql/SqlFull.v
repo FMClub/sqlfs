@@ -288,6 +288,12 @@ Record dialect : Type :=
           gives to that column (TODO 3.3): MySQL gives a [DECIMAL] column the largest scale of its values
           ([SELECT 1 UNION SELECT 2.5] is [1.0], [2.5]); the identity for PostgreSQL and SQLite *)
       unify_column : list value -> list value;
+      (** the value of an argument of a window function, and the value of a window function, as the
+          dialect keeps them for the windowing: the MySQL family evaluates the arguments into a
+          temporary table before it computes the windows, which rounds a [DECIMAL] to its scale, and
+          MySQL also writes the results into a temporary table; the identity for the other dialects *)
+      window_arg : value -> value;
+      window_result : value -> value;
       (** the table functions: the rows of a call, [None] for a function which the dialect does not have
           (TODO 3.4) *)
       table_fun : string -> option (list value -> list (list value));
@@ -1637,7 +1643,7 @@ Definition eval_window
                                            end
                                | nil => None
                                end) (map keys sorted) in
-       map (fun it => extend_tuple (snd it) a (eval_wsem a w sorted gidx rk (fst it) (snd it)))
+       map (fun it => extend_tuple (snd it) a (window_result O (eval_wsem a w sorted gidx rk (fst it) (snd it))))
            (indexed sorted))
     (group_on part rows).
 
@@ -2029,21 +2035,22 @@ with eval_squery (ce : cte_env) (env : senv) (q : squery) {struct q} : list tupl
                  let ev e (t : tuple) := eval_sexpr ce (slice_t t :: env) e in
                  let part t := map (fun e => ev e t) lp in
                  let keys t := map (fun o => match o with O_By e _ _ => ev e t end) lo in
+                 let evw e (t : tuple) := window_arg O (ev e t) in
                  let f' :=
                      (fix comp (f : swfun) : wsem :=
                         match f with
-                        | W_Agg ag sq e fr => WS_Agg ag sq (ev e) fr
+                        | W_Agg ag sq e fr => WS_Agg ag sq (evw e) fr
                         | W_Row_Number => WS_Row_Number
                         | W_Rank => WS_Rank
                         | W_Dense_Rank => WS_Dense_Rank
                         | W_Ntile n => WS_Ntile n
                         | W_Percent_Rank => WS_Percent_Rank
                         | W_Cume_Dist => WS_Cume_Dist
-                        | W_Lag e n d => WS_Shift true (ev e) n (ev d)
-                        | W_Lead e n d => WS_Shift false (ev e) n (ev d)
-                        | W_First_Value e fr => WS_First (ev e) fr
-                        | W_Last_Value e fr => WS_Last (ev e) fr
-                        | W_Nth_Value e n fr => WS_Nth (ev e) n fr
+                        | W_Lag e n d => WS_Shift true (evw e) n (evw d)
+                        | W_Lead e n d => WS_Shift false (evw e) n (evw d)
+                        | W_First_Value e fr => WS_First (evw e) fr
+                        | W_Last_Value e fr => WS_Last (evw e) fr
+                        | W_Nth_Value e n fr => WS_Nth (evw e) n fr
                         | W_Opts f'' ign last => WS_Opts (comp f'') ign last
                         end) f in
                  fun rows =>
