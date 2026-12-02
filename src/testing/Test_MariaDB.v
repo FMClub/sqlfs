@@ -52,17 +52,32 @@ Proof. check. Qed.
 
 (** * TiDB *)
 
-Require Import TiDB.
+Require Import TiDB Versions.
 
 Definition acceptance3 (q : squery) := 
   map (fun d => accepted_by (dialect_of d) (vs_supports d) (to_dialect d q)) [MySQL; MariaDB; TiDB].
 
+(** TiDB's planner refuses [FULL OUTER JOIN], [INTERSECT ALL] and [EXCEPT ALL], which its parser
+    has (8.5.4 and the development version 9.0.0-beta.2.pre) *)
 Example tidb_full_join : 
-  acceptance3 (select_star_where [join J_Full (from_table "p") (from_table "q") c_true] c_true) = [false; false; true].
+  acceptance3 (select_star_where [join J_Full (from_table "p") (from_table "q") c_true] c_true) = [false; false; false].
+Proof. check. Qed.
+
+Example tidb_intersect_all :
+  (acceptance3 (set_op_ Inter Set_All nums nums), acceptance3 (set_op_ Diff Set_All nums nums),
+   acceptance3 (set_op_ Inter Set_Distinct nums nums))
+  = ([true; true; false], [true; true; false], [true; true; true]).
 Proof. check. Qed.
 
 Example tidb_lateral : 
   acceptance3 (select_star_where [join_lateral J_Inner (from_table "p") (from_table "q") c_true] c_true) = [true; false; true].
+Proof. check. Qed.
+
+(** [LATERAL]: the development version 9.0.0-beta.2.pre, not 8.5.4 *)
+Example tidb_lateral_8_5 :
+  accepted_by (dialect_of TiDB8_5) (vs_supports TiDB8_5)
+    (to_dialect TiDB8_5 (select_star_where [join_lateral J_Inner (from_table "p") (from_table "q") c_true] c_true))
+  = false.
 Proof. check. Qed.
 
 Example tidb_bare_column :
