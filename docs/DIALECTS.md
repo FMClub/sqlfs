@@ -217,7 +217,7 @@ map and vector functions of 4.3). Constructs: as MySQL, with the differences of 
 `src/data/dialects/Versions.v` gives the release which introduced each construct (`introduced`), per family
 (PostgreSQL, MySQL, SQLite, MariaDB, TiDB), and `at_version d fam v` restricts a dialect to the constructs of
 version `v` (`at_version_sub`: a version never extends a dialect). Named versions: `MySQL57`, `MySQL80` (8.0.30),
-`MySQL84`, `PostgreSQL12`, `PostgreSQL17`, `SQLite3_24`, `SQLite3_45`, `MariaDB10_4`, `MariaDB10_6`, `TiDB4`.
+`MySQL84`, `PostgreSQL12`, `PostgreSQL17`, `SQLite3_24`, `SQLite3_45`, `MariaDB10_4`, `MariaDB10_6`, `TiDB4`, `TiDB8_5`.
 Only the acceptance of constructs depends on the version; the values of functions are those of the latest
 version (a function added in a release is accepted by earlier ones). Tests: `src/testing/Test_Versions.v`.
 
