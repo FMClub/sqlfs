@@ -23,7 +23,8 @@ Inductive family : Type := Fam_PostgreSQL | Fam_MySQL | Fam_SQLite | Fam_MariaDB
 (** The first release which accepts a construct. Sources: the release notes of PostgreSQL (8.4, 9.3, 9.4, 9.5,
     11, 13), the MySQL 8.0 release notes (8.0.1, 8.0.2, 8.0.14, 8.0.31), the SQLite release history (3.8.3,
     3.15.0, 3.25.0, 3.28.0, 3.30.0, 3.39.0), the MariaDB release notes (10.2.1, 10.2.2, 10.3.0, 10.5.0, 10.6.0),
-    and the TiDB release notes (3.0, 5.0, 5.1). *)
+    and the TiDB release notes (3.0, 5.0, 5.1), with TiDB 8.5.4 and the development version
+    9.0.0-beta.2.pre for [LATERAL]. *)
 Definition introduced (fam : family) (f : feature) : option version :=
   match fam, f with
   | Fam_PostgreSQL, (F_Window | F_With | F_Recursive) => Some [8; 4]
@@ -50,6 +51,8 @@ Definition introduced (fam : family) (f : feature) : option version :=
   | Fam_TiDB, F_Window => Some [3]
   | Fam_TiDB, (F_Intersect | F_Except) => Some [5]
   | Fam_TiDB, (F_With | F_Recursive) => Some [5; 1]
+  (* the development version 9.0.0-beta.2.pre accepts [LATERAL]; 8.5.4 does not (a syntax error) *)
+  | Fam_TiDB, F_Lateral => Some [9]
   | _, _ => None
   end.
 
@@ -114,3 +117,4 @@ Definition SQLite3_45 := at_version SQLite Fam_SQLite [3; 45].
 Definition MariaDB10_4 := at_version MariaDB Fam_MariaDB [10; 4].
 Definition MariaDB10_6 := at_version MariaDB Fam_MariaDB [10; 6].
 Definition TiDB4 := at_version TiDB Fam_TiDB [4].
+Definition TiDB8_5 := at_version TiDB Fam_TiDB [8; 5].

@@ -20,9 +20,16 @@ Open Scope string_scope.
       ([charset.go]): strings are compared byte by byte, so the comparison is case
       sensitive, but trailing spaces are not significant;
     - the default [sql_mode] has [ONLY_FULL_GROUP_BY] ([mysql.DefaultSQLMode]), as MySQL;
-    - [INTERSECT ALL] and [EXCEPT ALL] ([ast.IntersectAll], [ast.ExceptAll]);
-    - [LATERAL] derived tables ([TableFactor: "LATERAL" SubSelect ...]) and
-      [FULL OUTER JOIN] (the token [fullJoinType]);
+    - [LATERAL] derived tables ([TableFactor: "LATERAL" SubSelect ...]): accepted by the
+      development version (9.0.0-beta.2.pre), a syntax error in 8.5.4 ([Versions.v]);
+    - no [INTERSECT ALL] nor [EXCEPT ALL]: the parser has them ([ast.IntersectAll],
+      [ast.ExceptAll]), and the planner refuses them ("TiDB do not support intersect all",
+      error 1105, in 8.5.4 and in the development version);
+    - no [FULL OUTER JOIN]: the parser has the token [fullJoinType], and the planner refuses
+      it ("This version of TiDB doesn't yet support 'FULL OUTER JOIN'", error 1235, in the
+      development version; a syntax error in 8.5.4).
+      The last two were found by running the statements on the servers; the record had them
+      as supported, from the parser alone;
     - [WITH ROLLUP] and the function [GROUPING], but no [CUBE] and no [GROUPING SETS];
     - window frames [ROWS] and [RANGE]: [GROUPS] is parsed and rejected by the planner
       ([ErrNotSupportedYet("GROUPS")]);
@@ -33,6 +40,7 @@ Definition tidb_supports (f : feature) : bool :=
   match f with
   | F_Frame_Groups | F_Filter_Agg | F_Nulls_Order | F_Grouping_Sets | F_Cube
   | F_Fetch_Ties | F_Fetch_Percent
+  | F_Intersect_All | F_Except_All | F_Full_Join
   | F_Frame_Exclusion | F_Null_Treatment | F_From_Last | F_Rec_Aggregate | F_Group_Aggregate | F_Frame_Bounds | F_Ntile_Zero | F_Range_Offset_Keys => false
   | _ => true
   end.
