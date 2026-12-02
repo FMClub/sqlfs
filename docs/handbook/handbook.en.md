@@ -233,6 +233,7 @@ checked by [check_hygiene.py](../../tools/check_hygiene.py).
 | `attr_affinity`, `cmp_coerce` | SQLite's affinity and the conversions before a comparison |
 | `unify_column` | the values of a column of a set operation, in the type of the column (MySQL `DECIMAL` scales) |
 | `window_arg`, `window_result` | an argument and a result of a window function as the dialect keeps them for the windowing (the MySQL family rounds a `DECIMAL` argument to its scale, MySQL also the result) |
+| `tmp_store`, `merge_subquery_items` | a value as a temporary table keeps it, and the rule which decides that a derived table or a common table expression is merged rather than materialized (`squery_merges`, `tmp_rows`: a materialized derived table, common table expression, recursive common table expression, or a set operation read as a scalar subquery rounds a `DECIMAL` to its scale in the MySQL family; [Test_Materialize.v](../../src/testing/Test_Materialize.v)) |
 | `table_fun` | the table functions (`generate_series`, `json_each`, `JSON_TABLE`, ...) |
 | `interp_fun`, `interp_pred`, `interp_agg` | the meaning of the function symbols, predicates and aggregates |
 
@@ -425,7 +426,7 @@ the model by [gen_dialect_tables.py](../../tools/docs/gen_dialect_tables.py)). T
 [Dialects.v](../../src/data/dialects/Dialects.v) defines the record `vsem`, the value semantics of a dialect: its
 name, the tables of predicates, functions and aggregates by name (`vs_pred`, `vs_symb`, `vs_agg`), and the fields
 that become the fields of `dialect` (`vs_truth`, `vs_eq3`, `vs_order`, `vs_canon`, `vs_nulls_smallest`,
-`vs_supports`, `vs_scalar_first`, `vs_pred_error`, `vs_const`, `vs_truth_error`, `vs_cmp_coerce`, `vs_unify`, `vs_window_arg`, `vs_window_result`,
+`vs_supports`, `vs_scalar_first`, `vs_pred_error`, `vs_const`, `vs_truth_error`, `vs_cmp_coerce`, `vs_unify`, `vs_window_arg`, `vs_window_result`, `vs_tmp_store`, `vs_merge_subquery_items`,
 `vs_table_fun`, `vs_of_rat`) and `vs_client`, how the client prints a value (`Cell_Value`, `Cell_Number`,
 `Cell_Text`).
 

@@ -274,6 +274,8 @@ Hypothesis Hpe : forall p l, pred_error O p l = false.
 Hypothesis Hcoerce : forall p ks l, cmp_coerce O p ks l = l.
 Hypothesis Hnull : forall a v, is_null O v = true -> null_of T a = v.
 Hypothesis Hun : forall l, unify_column O l = l.
+(** a temporary table keeps the values *)
+Hypothesis Hstore : forall v, tmp_store O v = v.
 Hypothesis Hinst : forall r t, In t (Febag.elements _ (instance r)) -> labels T t =S= basesort r.
 
 Lemma store_id : forall a v, store O a v = v.
@@ -401,8 +403,9 @@ Lemma ef_ren : forall q' rho, ef0 (Fr_Query q' rho) = map (SqlFull.rename_tuple 
 Proof.
 intros q' rho; change (ef0 (Fr_Query q' rho)) with
   (map (fun t => let t' := SqlFull.rename_tuple O rho t in
-                 if row_error O t && negb (row_error O t') then err_row O t' else t') (eq0 q')).
-apply map_ext; intro t; cbv zeta; rewrite (row_error_false T O Herr); reflexivity.
+                 if row_error O t && negb (row_error O t') then err_row O t' else t')
+       (tmp_rows O (squery_merges ORN O basesort nil q') (eq0 q'))).
+rewrite (tmp_rows_id O Hstore); apply map_ext; intro t; cbv zeta; rewrite (row_error_false T O Herr); reflexivity.
 Qed.
 
 Lemma join_inv : forall off n x y, labels T x =S= rangeS 0 off -> labels T y =S= rangeS off n ->

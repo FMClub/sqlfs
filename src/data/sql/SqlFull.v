@@ -294,6 +294,18 @@ Record dialect : Type :=
           MySQL also writes the results into a temporary table; the identity for the other dialects *)
       window_arg : value -> value;
       window_result : value -> value;
+      (** the value of a column of a temporary table: a derived table, a common table expression or a set
+          operation which the dialect materializes keeps its values as fields of their types, which rounds
+          a [DECIMAL] to its scale in the MySQL family ([tmp_rows]); the identity for the other
+          dialects *)
+      tmp_store : value -> value;
+      (** which rule decides that a derived table or a common table expression is merged into the query
+          which reads it rather than materialized ([squery_merges]): [false] for MySQL's
+          ([Query_expression::is_mergeable] and [merge_heuristic]: an item of the select list with a
+          subquery which reads the rows of the block prevents the merge), [true] for MariaDB's
+          ([st_select_lex_unit::can_be_merged]: a subquery in the select list does not, a subquery in
+          [ORDER BY] does); it only matters when [tmp_store] is not the identity *)
+      merge_subquery_items : bool;
       (** the table functions: the rows of a call, [None] for a function which the dialect does not have
           (TODO 3.4) *)
       table_fun : string -> option (list value -> list (list value));
@@ -963,6 +975,53 @@ Definition keep_errors (r all : list tuple) : list tuple :=
   if existsb row_error r then r else r ++ map err_row (filter row_error all).
 
 Definition first_error (l : list value) : option value := find (is_error O) l.
+
+(** A row written into a temporary table: each value as [tmp_store] keeps it. A row which [tmp_store]
+    keeps is returned as it is. *)
+Definition tmp_row (t : tuple) : tuple :=
+  if forallb (fun a => Oset.eq_bool (OVal T) (tmp_store O (dot T t a)) (dot T t a)) ({{{labels T t}}}) then t
+  else mk_tuple T (labels T t) (fun a => tmp_store O (dot T t a)).
+
+(** the rows of a query which is merged ([merged] is [true]) or materialized into a temporary table *)
+Definition tmp_rows (merged : bool) (rows : list tuple) : list tuple :=
+  if merged then rows else map tmp_row rows.
+
+(** a row whose values [tmp_store] keeps is written as it is *)
+Lemma tmp_row_keep : forall t, (forall a, In a ({{{labels T t}}}) -> tmp_store O (dot T t a) = dot T t a) ->
+  tmp_row t = t.
+Proof.
+intros t H; unfold tmp_row.
+rewrite (proj2 (forallb_forall _ _)); [reflexivity | ].
+intros a Ha; rewrite (H a Ha); apply Oset.eq_bool_refl.
+Qed.
+
+Lemma tmp_rows_keep : forall m rows,
+  (forall t a, In t rows -> In a ({{{labels T t}}}) -> tmp_store O (dot T t a) = dot T t a) ->
+  tmp_rows m rows = rows.
+Proof.
+intros [ | ] rows H; [reflexivity | ]; unfold tmp_rows.
+transitivity (map (fun t : tuple => t) rows); [ | apply List.map_id].
+apply map_ext_in; intros t Ht; apply tmp_row_keep; intros a Ha; apply H; assumption.
+Qed.
+
+(** a row written into a temporary table keeps its attributes *)
+Lemma tmp_row_labels : forall t a, (a inS? labels T (tmp_row t)) = (a inS? labels T t).
+Proof.
+intros t a; unfold tmp_row; destruct (forallb _ _); [reflexivity | ].
+apply Fset.mem_eq_2, labels_mk_tuple.
+Qed.
+
+(** a property of the rows which a temporary table keeps *)
+Lemma in_tmp_rows : forall (P : tuple -> Prop) m rows, (forall u, In u rows -> P u) ->
+  (forall u, P u -> P (tmp_row u)) -> forall t, In t (tmp_rows m rows) -> P t.
+Proof.
+intros P [ | ] rows H K t Ht; [exact (H t Ht) | ].
+unfold tmp_rows in Ht; apply in_map_iff in Ht; destruct Ht as [u [<- Hu]]; apply K, H, Hu.
+Qed.
+
+(** with a [tmp_store] which keeps every value, a temporary table keeps its rows *)
+Lemma tmp_rows_id : (forall v, tmp_store O v = v) -> forall m rows, tmp_rows m rows = rows.
+Proof. intros H m rows; apply tmp_rows_keep; intros; apply H. Qed.
 
 (** the columns [atts] of the rows [rows], each unified by [unify_column] *)
 Definition unify_rows (atts : list attribute) (rows : list tuple) : list tuple :=
@@ -1742,6 +1801,94 @@ Definition mk_row (l : list (attribute * value)) :=
 Definition implicit_group (ce : cte_env) (sa : setA) (s : sselect) (h : scond) (ex : list sexpr) :=
   sselect_has_agg ce sa s || scond_has_agg ce sa h || existsb (sexpr_has_agg ce sa) ex.
 
+(** * Merged and materialized queries
+
+    Does an expression hold a subquery? *)
+Fixpoint sexpr_has_sub (e : sexpr) : bool :=
+  match e with
+  | E_Const _ | E_Col _ => false
+  | E_Sub _ => true
+  | E_Fun _ l => existsb sexpr_has_sub l
+  | E_Agg _ _ e c => sexpr_has_sub e || scond_has_sub c
+  | E_AggX _ _ e sep lo c =>
+    sexpr_has_sub e || scond_has_sub c ||
+    match sep with Some s => sexpr_has_sub s | None => false end ||
+    existsb (fun o => match o with O_By e _ _ => sexpr_has_sub e end) lo
+  | E_Case c e1 e2 => scond_has_sub c || sexpr_has_sub e1 || sexpr_has_sub e2
+  | E_Cond c => scond_has_sub c
+  | E_Grouping e => sexpr_has_sub e
+  end
+
+with scond_has_sub (c : scond) : bool :=
+  match c with
+  | C_Conj _ c1 c2 => scond_has_sub c1 || scond_has_sub c2
+  | C_Not c => scond_has_sub c
+  | C_True => false
+  | C_Pred _ l => existsb sexpr_has_sub l
+  | C_Expr e => sexpr_has_sub e
+  | C_Quant _ _ _ _ _ | C_In _ _ _ | C_Exists _ => true
+  end.
+
+(** Is a query which a derived table or a common table expression reads merged into the query which
+    reads it ([true]), or materialized into a temporary table ([false], see [tmp_rows])? The merge is
+    a decision of the optimizer, which depends on the syntax of the query only: the rule of MySQL
+    ([Query_expression::is_mergeable], [Query_expression::merge_heuristic], the section "Optimizing
+    Derived Tables, View References, and Common Table Expressions with Merging or Materialization"
+    of the manual) and of MariaDB ([st_select_lex_unit::can_be_merged], [TABLE_LIST::init_derived])
+    under the default [optimizer_switch] ([derived_merge=on]) and without hints. A block is
+    materialized when it is a set operation, has a window function, [DISTINCT], [GROUP BY], an
+    aggregate, a [HAVING] condition, a [LIMIT] or an [OFFSET], or no table in its FROM clause; in MySQL
+    also when an item of its select list holds a subquery and reads a column (it is not constant for
+    the execution), in MariaDB also when an [ORDER BY] key holds a subquery. A recursive common table
+    expression is always materialized ([SQ_WithRec]); the query of a [WITH] is merged as its body is.
+    Not modelled: assignments to user variables and, in MariaDB, [RAND()] (which prevent the merge);
+    [HAVING TRUE], which is the absence of [HAVING] here. *)
+Definition sspec_merges (ce : cte_env) (sp : sspec) (ex : list sexpr) : bool :=
+  match sp with
+  | Select sq s lf w g h =>
+    let sa := Fset.Union (A T) (map (sfrom_sort ce) lf) in
+    negb (is_distinct sq) &&
+    match g with G_Fine => true | _ => false end &&
+    match h with C_True => true | _ => false end &&
+    negb (implicit_group ce sa s h ex) &&
+    match lf with nil => false | _ => true end &&
+    (merge_subquery_items O ||
+     match s with
+     | S_Star => true
+     | S_List l =>
+       forallb (fun x => match x with
+                         | S_As e _ => negb (sexpr_has_sub e) || match sexpr_cols ce e with nil => true | _ => false end
+                         end) l
+     end)
+  end.
+
+Fixpoint squery_merges (ce : cte_env) (q : squery) {struct q} : bool :=
+  match q with
+  | SQ_Table _ => true
+  | SQ_Select sp => sspec_merges ce sp nil
+  | SQ_Order q lo None None =>
+    let keys := map (fun o => match o with O_By e _ _ => e end) lo in
+    match q with
+    | SQ_Select sp => sspec_merges ce sp keys
+    | _ => squery_merges ce q
+    end &&
+    (negb (merge_subquery_items O) || negb (existsb sexpr_has_sub keys))
+  | SQ_With r q1 q2 => squery_merges ((r, (squery_sort ce q1, nil)) :: ce) q2
+  | SQ_WithRec _ r q1 _ q3 => squery_merges ((r, (squery_sort ce q1, nil)) :: ce) q3
+  | SQ_Set _ _ _ _ | SQ_Order _ _ _ _ | SQ_Fetch _ _ _ _ _ _ | SQ_Window _ _ => false
+  end.
+
+(** Is a scalar subquery a set operation (under an [ORDER BY] or a [LIMIT])? Its rows are then those of
+    the temporary table of the set operation (MySQL and MariaDB: [(SELECT 1/3 UNION ALL SELECT 2)] is
+    [0.3333], while [(SELECT 1/3 FROM t LIMIT 1)] is not stored) *)
+Fixpoint squery_set_term (q : squery) : bool :=
+  match q with
+  | SQ_Set _ _ _ _ => true
+  | SQ_Order q _ _ _ | SQ_Fetch q _ _ _ _ _ => squery_set_term q
+  | SQ_With _ _ q2 => squery_set_term q2
+  | _ => false
+  end.
+
 (** The sort key of a row: a column of the row itself when the key is the name
     of such a column, the key evaluated in the environment of the row
     otherwise (for a SELECT, this gives access to the columns of the FROM clause
@@ -1897,7 +2044,10 @@ Fixpoint eval_sexpr (ce : cte_env) (env : senv) (e : sexpr) {struct e} : value :
       | t :: rest => 
         match rest, scalar_first_row O with
         | _ :: _, false => error O "subquery returns more than one row"
-        | _, _ => match {{{labels T t}}} with a :: nil => dot T t a | _ => null O end
+        | _, _ => match {{{labels T t}}} with
+                  | a :: nil => if squery_set_term q then tmp_store O (dot T t a) else dot T t a
+                  | _ => null O
+                  end
         end
       end
   end
@@ -2059,13 +2209,15 @@ with eval_squery (ce : cte_env) (env : senv) (q : squery) {struct q} : list tupl
                end) lw in
     fold_left (fun rows w => w rows) compiled (eval_squery ce env q)
   | SQ_With r q1 q2 =>
-    eval_squery ((r, (squery_sort ce q1, eval_squery ce env q1)) :: ce) env q2
+    eval_squery ((r, (squery_sort ce q1, tmp_rows (squery_merges ce q1) (eval_squery ce env q1))) :: ce) env q2
   | SQ_WithRec sq r q1 q2 q3 =>
     let sa := squery_sort ce q1 in
     let dedup (l : list tuple) := eval_set_op Union Set_Distinct l nil in
-    let base := if is_distinct sq then dedup (eval_squery ce env q1) else eval_squery ce env q1 in
+    (* the rows of the anchor and of each step are written into the temporary table of the expression *)
+    let base0 := tmp_rows false (eval_squery ce env q1) in
+    let base := if is_distinct sq then dedup base0 else base0 in
     (* the working table is replaced at each step; [rec_fuel] bounds the number of steps *)
-    let res := rec_loop (fun work => eval_squery ((r, (sa, work)) :: ce) env q2) (is_distinct sq) sa rec_fuel base base in
+    let res := rec_loop (fun work => tmp_rows false (eval_squery ((r, (sa, work)) :: ce) env q2)) (is_distinct sq) sa rec_fuel base base in
     eval_squery ((r, (sa, res)) :: ce) env q3
   end
 
@@ -2148,7 +2300,7 @@ with eval_sfrom (ce : cte_env) (env : senv) (f : sfrom) {struct f} : list tuple 
   match f with
   | Fr_Query q rho => 
     map (fun t => let t' := rename_tuple rho t in if row_error t && negb (row_error t') then err_row t' else t')
-        (eval_squery ce env q)
+        (tmp_rows (squery_merges ce q) (eval_squery ce env q))
   | Fr_Join jt lateral f1 f2 c =>
     let l1 := eval_sfrom ce env f1 in
     let l2 := eval_sfrom ce env f2 in

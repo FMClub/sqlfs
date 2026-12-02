@@ -182,3 +182,4 @@ testing/Test_Truth.v
 testing/Test_Date.v
 testing/Test_Json.v
 testing/Test_NumFormat.v
+testing/Test_Materialize.v

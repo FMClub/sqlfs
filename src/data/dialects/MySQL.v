@@ -1357,6 +1357,13 @@ Definition mysql_vs (name : string) (supports : feature -> bool) : vsem :=
              [-0.333333333] in MariaDB) *)
           (if is_mysql || is_maria then my_store_dec else fun v => v)
           (if is_mysql then my_store_dec else fun v => v)
+          (* a derived table, a common table expression or a set operation which is materialized keeps its
+             values as fields of their types ([QEP_tmp_table::put_record], MySQL bug #109838): a [DECIMAL]
+             is rounded to its scale, ties away from zero, in MySQL and MariaDB
+             ([SELECT a * 1e8 FROM (SELECT AVG(y) a FROM t) d] of [-1], [0], [0] is [-33330000];
+             [Test_Materialize.v]) *)
+          (if is_mysql || is_maria then my_store_dec else fun v => v)
+          is_maria
           my_table_funs
           (* a double; of 10 decimals in MariaDB ([Item_sum_percent_rank], [Item_sum_cume_dist]: [decimals = 10]) *)
           (fun q => let v := to_float false (Q2Qc q) in

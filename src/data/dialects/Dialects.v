@@ -76,6 +76,10 @@ Record vsem : Type :=
           ([window_arg] and [window_result] of [SqlFull.v]) *)
       vs_window_arg : value -> value;
       vs_window_result : value -> value;
+      (** the value of a column of a temporary table, and the rule of the merge of derived tables
+          ([tmp_store] and [merge_subquery_items] of [SqlFull.v]) *)
+      vs_tmp_store : value -> value;
+      vs_merge_subquery_items : bool;
       (** the table functions (TODO 3.4) *)
       vs_table_fun : string -> option (list value -> list (list value));
       (** the value of [PERCENT_RANK] and [CUME_DIST], which are rational numbers: a double in PostgreSQL,
@@ -196,7 +200,7 @@ Definition dialect_of (d : vsem) : dialect (TD d) :=
              (fun a => match a with Attr_string _ => 1%nat | Attr_Z _ | Attr_bool _ => 2%nat | _ => 2%nat end)
              (fun p ks l => match p with Values.Predicate s => vs_cmp_coerce d s ks l end)
              (vs_unify d)
-             (vs_window_arg d) (vs_window_result d)
+             (vs_window_arg d) (vs_window_result d) (vs_tmp_store d) (vs_merge_subquery_items d)
              (vs_table_fun d)
              (vs_interp_symbol d) (vs_interp_predicate d) (vs_interp_aggregate d).
 

@@ -30,7 +30,7 @@ Definition paper : dialect TNull :=
              (fun _ _ => true) (fun _ => true) (fun _ => true)
              (fun _ => false) Value_Err (Attr_string "#error")
              (fun _ => false) (fun _ _ => false) false (fun v => v) (fun _ => false)
-             (fun _ => 0%nat) (fun _ _ l => l) (fun l => l) (fun _ => None)
+             (fun _ => 0%nat) (fun _ _ l => l) (fun l => l) (fun v => v) (fun v => v) (fun v => v) false (fun _ => None)
              interp_symbol interp_predicate interp_aggregate.
 
 (** the aggregates which count *)
@@ -119,7 +119,7 @@ Theorem relate_witness : forall q q', tr q = Some q' ->
               (eval_sql_query bs inst unknown3 (fun _ => false) nil q) = true.
 Proof.
 intros q q' H.
-refine (sql_full_agree3 TNull relname ORN paper bs inst _ _ _ _ _ _ _ perm_count _ perm_count_ok _ paper_canon _
+refine (sql_full_agree3 TNull relname ORN paper bs inst _ _ _ _ _ _ _ _ perm_count _ perm_count_ok _ paper_canon _
           unknown3 (fun _ => false) _ paper_in_ok tables_sorted q q' H nil nil (Rnil TNull relname)); try (intros; reflexivity).
 - intros a0 v K; discriminate K.
 - intros v w K; exact K.
