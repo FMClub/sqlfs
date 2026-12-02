@@ -691,8 +691,9 @@ assert (IHo : forall e d n, In (O_By e d n) lo -> forall ce A B, R A B -> ev ce 
 assert (IHf : forall y, In y (wexprs T relname f) -> forall ce A B, R A B -> ev ce A y = ev ce B y)
   by (intros y Hy; apply (Hf y Hy); exact (Hfe y Hy)).
 unfold wfun; extensionality rows.
-rewrite (wcomp_ext T relname (fun e t => ev ce (slice_t T relname t :: A) e) (fun e t => ev ce (slice_t T relname t :: B) e) f)
-  by (intros e He; extensionality t; apply IHf; [exact He | apply R_cons; exact HR]).
+rewrite (wcomp_ext T relname (fun e t => window_arg O (ev ce (slice_t T relname t :: A) e))
+                     (fun e t => window_arg O (ev ce (slice_t T relname t :: B) e)) f)
+  by (intros e He; extensionality t; f_equal; apply IHf; [exact He | apply R_cons; exact HR]).
 scong.
 Qed.
 

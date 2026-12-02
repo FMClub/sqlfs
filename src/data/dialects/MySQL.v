@@ -1055,6 +1055,13 @@ Definition my_aggregate_table : list (string * (list value -> value)) :=
 (** The type of a column of a set operation ([Item_type_holder]): with a [DECIMAL] value and no double or
     string, the column is a [DECIMAL] with the largest scale of its values, and every value (integers
     too) is shown with that scale (TODO 3.3) *)
+(** a [DECIMAL] as a field of its type keeps it: rounded to its scale, ties away from zero *)
+Definition my_store_dec (v : value) : value :=
+  match v with
+  | Value_D (Some (q, _, s)) => VDec (dec_round q s) s s
+  | _ => v
+  end.
+
 Definition my_unify_column (l : list value) : list value :=
   let is_str v := match v with Value_string (Some _) | Value_C (Some _) => true | _ => false end in
   if existsb is_D l && negb (existsb (fun v => is_F v || is_str v) l) then
@@ -1343,6 +1350,13 @@ Definition mysql_vs (name : string) (supports : feature -> bool) : vsem :=
           (fun _ => false)
           (fun _ _ l => l)
           my_unify_column
+          (* the arguments of window functions are evaluated into a temporary table before the windowing, in
+             MySQL and MariaDB, and MySQL also writes the results of the window functions into one
+             ([Window::make_tmp_table]): a [DECIMAL] is rounded to its scale there ([SUM(y / 3) OVER ()] of
+             three rows [-1] is [-0.9999], [AVG(y) OVER ()] of [-1], [0], [0] is [-0.3333] in MySQL and
+             [-0.333333333] in MariaDB) *)
+          (if is_mysql || is_maria then my_store_dec else fun v => v)
+          (if is_mysql then my_store_dec else fun v => v)
           my_table_funs
           (* a double; of 10 decimals in MariaDB ([Item_sum_percent_rank], [Item_sum_cume_dist]: [decimals = 10]) *)
           (fun q => let v := to_float false (Q2Qc q) in

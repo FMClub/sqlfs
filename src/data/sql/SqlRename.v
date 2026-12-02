@@ -1603,7 +1603,7 @@ assert (Kk : forall t' t, RT t' t ->
 { intros t' t Ht; rewrite map_map; apply map_ext_in; intros [e d n] Ie; apply (Ho e d n Ie); [exact Hc | apply REnv_t; assumption]. }
 apply eval_window_R; trivial.
 - intros; apply wsem_R; trivial.
-  intros e Ie x' x Hx; apply (Hf e Ie); [exact Hc | apply REnv_t; assumption].
+  intros e Ie x' x Hx; cbv beta; f_equal; apply (Hf e Ie); [exact Hc | apply REnv_t; assumption].
 - apply (F2_map2 _ _ _ _ _ _ _ _ _ _ H); intros t' t Ht; rewrite (Kp _ _ Ht), (Kk _ _ Ht).
   destruct (existsb _ _); [apply err_row_RT | ]; exact Ht.
 Qed.

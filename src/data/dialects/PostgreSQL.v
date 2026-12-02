@@ -820,6 +820,7 @@ Definition PostgreSQL : vsem :=
                   match l with a :: b :: nil => conv b a :: conv a b :: nil | _ => l end
              else l)
           (fun l => l)
+          (fun v => v) (fun v => v)
           pg_table_funs
           (fun q => to_float false (Q2Qc q))
           pg_client.
@@ -867,6 +868,7 @@ Definition PostgreSQL_regress : vsem :=
      vs_scalar_first := vs_scalar_first PostgreSQL; vs_pred_error := vs_pred_error PostgreSQL;
      vs_const := vs_const PostgreSQL; vs_truth_error := vs_truth_error PostgreSQL;
      vs_cmp_coerce := vs_cmp_coerce PostgreSQL; vs_unify := vs_unify PostgreSQL;
+     vs_window_arg := vs_window_arg PostgreSQL; vs_window_result := vs_window_result PostgreSQL;
      vs_table_fun := vs_table_fun PostgreSQL; vs_of_rat := vs_of_rat PostgreSQL;
      (* the dates and the timestamps in the DateStyle *)
      vs_client := fun v => match v with

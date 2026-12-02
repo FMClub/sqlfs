@@ -709,6 +709,7 @@ Definition SQLite : vsem :=
           (fun _ => false)
           lite_cmp_coerce
           (fun l => l)
+          (fun v => v) (fun v => v)
           lite_table_funs
           (fun q => to_float false (Q2Qc q))
           Cell_Value.

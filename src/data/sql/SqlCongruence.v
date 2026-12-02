@@ -36,7 +36,7 @@ Definition with_interp (O1 : dialect T)
              (value_of_Z O1) (rat_of O1) (value_of_rat O1) (canon O1) (nulls_smallest O1)
              ks kp ka (is_error O1) (error O1) (err_attr O1) (lazy_symbol O1) (pred_error O1)
              (scalar_first_row O1) (const_of O1) (truth_error O1) (attr_affinity O1) (cmp_coerce O1)
-             (unify_column O1) tf fi pi ai.
+             (unify_column O1) (window_arg O1) (window_result O1) tf fi pi ai.
 
 Hypothesis O1 : dialect T.
 Hypothesis fi : symb -> list value -> value.
@@ -283,7 +283,7 @@ Definition wfun (O : dialect T) ce env (w : swindow T relname) : list (tuple T) 
     let part t := map (fun e => ev e t) lp in
     let keys t := map (fun o => match o with O_By e _ _ => ev e t end) lo in
     fun rows =>
-      eval_window O part (map (@sorder_spec T relname) lo) keys a (wcomp ev f)
+      eval_window O part (map (@sorder_spec T relname) lo) keys a (wcomp (fun e t => window_arg O (ev e t)) f)
         (map (fun t => if existsb (is_error O) (part t ++ keys t) then err_row O t else t) rows)
   end.
 
@@ -346,8 +346,9 @@ Lemma wfun_cong : forall f lp lo a,
 Proof.
 intros f lp lo a Hp Ho Hf Ha ce env; unfold wfun; extensionality rows.
 rewrite eval_window_cong by apply fagg_wok, Ha.
-rewrite (wcomp_ext (fun e t => ev2 ce (slice_t T relname t :: env) e) (fun e t => ev1 ce (slice_t T relname t :: env) e))
-  by (intros e He; extensionality t; apply Hf; exact He).
+rewrite (wcomp_ext (fun e t => window_arg O2 (ev2 ce (slice_t T relname t :: env) e))
+                   (fun e t => window_arg O1 (ev1 ce (slice_t T relname t :: env) e)))
+  by (intros e He; extensionality t; rewrite (Hf e He); reflexivity).
 cong.
 Qed.
 
