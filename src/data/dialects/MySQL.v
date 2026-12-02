@@ -31,10 +31,12 @@ Import NullValues.
       argument is NULL, [CONCAT_WS] skips the NULLs;
     - [GREATEST] and [LEAST] are NULL as soon as one argument is NULL;
     - the strings of [SUBSTRING] are counted from the end for a negative start;
-    - [LIKE] is case insensitive, with [\] as the escape character;
+    - [LIKE] is case insensitive, with [\] as the escape character; [LIKE] and [REGEXP] take the
+      collation of an operand which has one ([like_coll]): a column of [utf8mb4_0900_bin] is
+      case sensitive;
     - [VARIANCE] is the variance of the population.
-    Accents are not folded; sizes of integers and floating-point rounding are not
-    modelled. *)
+    An integer out of [BIGINT] is an error, and the results of doubles are rounded to binary64
+    ([my_double] of ValueKit.v). *)
 
 (** The collation of strings. Both collations of MySQL and of OceanBase which are the
     default ones are case insensitive; they differ by the treatment of the trailing spaces:
@@ -95,6 +97,17 @@ Definition my_isnull := is_null.
     collation of the session; two different explicit collations are an error (see [my_pred_error]) *)
 Definition explicit_coll (v : value) : option (collation * bool) :=
   match v with Value_C (Some (_, n)) => my_collation_of_name n | _ => None end.
+
+(** the collation of [LIKE] and [REGEXP]: the explicit collation of an operand (a string of a column
+    of [utf8mb4_0900_bin] is case sensitive), otherwise the collation of the session *)
+Definition like_coll (l : list value) : collation :=
+  match l with
+  | v :: p :: _ => match explicit_coll v, explicit_coll p with
+                   | Some (c, _), _ | None, Some (c, _) => c
+                   | None, None => coll
+                   end
+  | _ => coll
+  end.
 
 Definition str_value (v : value) : option string :=
   match v with Value_string (Some s) => Some s | Value_C (Some (s, _)) => Some s | _ => None end.
@@ -228,10 +241,10 @@ Definition my_pred_table : list (string * (list value -> bool3)) :=
   :: ("is unknown", unary3 (truth_is unknown3))
   :: ("is not unknown", unary3 (fun v => negb3 (truth_is unknown3 v)))
   :: ("like", binary3 (fun v p => match text_of v, text_of p with
-                                  | Some s, Some p => bool3_of_bool (coll_like coll (Some 92) p s)
+                                  | Some s, Some p' => bool3_of_bool (coll_like (like_coll (v :: p :: nil)) (Some 92) p' s)
                                   | _, _ => unknown3 end))
   :: ("not like", binary3 (fun v p => negb3 (match text_of v, text_of p with
-                                  | Some s, Some p => bool3_of_bool (coll_like coll (Some 92) p s)
+                                  | Some s, Some p' => bool3_of_bool (coll_like (like_coll (v :: p :: nil)) (Some 92) p' s)
                                   | _, _ => unknown3 end)))
   :: ("true", fun _ => true3)
   :: ("false", fun _ => false3)
@@ -285,16 +298,18 @@ Definition my_pad (left : bool) (l : list value) : value :=
   end.
 
 (** the regular expressions of the session: ICU (MySQL: groups [$n] in a replacement), PCRE (MariaDB: [\n])
-    or RE2 (TiDB: no back reference); case-insensitive under a case-insensitive collation; [.] does not
-    match a line break unless the flag [n] *)
-Definition my_rx : rx_env :=
+    or RE2 (TiDB: no back reference); case-insensitive under a case-insensitive collation [c]; [.] does not
+    match a line break unless the flag [n]; [my_rx] is the one of the collation of the session *)
+Definition my_rx_coll (c : collation) : rx_env :=
   mk_rx_env my_skit
             (match ms_engine ss with Eng_MariaDB => fl_pcre | Eng_TiDB => fl_re2 | Eng_MySQL => fl_icu end)
             false
-            (match coll with Coll_Binary => false | _ => true end)
+            (match c with Coll_Binary => false | _ => true end)
             false
             (negb is_maria)
             "Illegal argument to a regular expression".
+
+Definition my_rx : rx_env := my_rx_coll coll.
 
 (** the JSON functions of TODO 2.8: a document, then paths (and values); NULL if one is NULL *)
 Definition my_json_update (create replace : bool) (l : list value) : value :=
@@ -1314,7 +1329,8 @@ Definition maria_window_aggs : list (string * (list value -> value)) :=
 Definition mysql_vs (name : string) (supports : feature -> bool) : vsem :=
   mk_vsem name
           (table_of_list (like_table my_skit true (rep_of (ms_coll ss)) (rep_of (ms_coll ss)) (Some 92)
-                          ++ ("regexp", rx_like my_rx false) :: ("not regexp", fun l => negb3 (rx_like my_rx false l))
+                          ++ ("regexp", fun l => rx_like (my_rx_coll (like_coll l)) false l)
+                          :: ("not regexp", fun l => negb3 (rx_like (my_rx_coll (like_coll l)) false l))
                           :: my_pred_table))
           (table_of_list (with_my_aliases (sys_table default_env name ++ my_closeout_funs ++ my_symbol_table)))
           (table_of_list (my_aggregate_table ++ (if is_maria then maria_window_aggs else nil)))
