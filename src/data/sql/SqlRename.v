@@ -1125,6 +1125,149 @@ Qed.
 
 (** ** Expressions and conditions *)
 
+(** ** Merged and materialized queries *)
+
+Definition r_g (g : sgroup T relname) : sgroup T relname :=
+  match g with
+  | G_Fine _ _ => G_Fine T relname
+  | G_By l => G_By (map r_e l)
+  | G_Sets ss => G_Sets (map (map r_e) ss)
+  | G_Rollup l => G_Rollup (map r_e l)
+  | G_Cube l => G_Cube (map r_e l)
+  end.
+
+Definition r_sel (s : sselect T relname) : sselect T relname :=
+  match s with
+  | S_Star _ _ => S_Star T relname
+  | S_List l => S_List (map (fun it => match it with S_As e a => S_As (r_e e) (rho a) end) l)
+  end.
+
+Lemma from_sort_R : forall lf ce' ce, Rsort ce' ce ->
+  Fset.Union (A T) (map (sfrom_sort ORN basesort' ce') (map rf lf)) =S= rs (Fset.Union (A T) (map (sfrom_sort ORN basesort ce) lf)).
+Proof.
+intros lf ce' ce R0; rewrite (Fset.equal_eq_2 _ _ _ _ (rs_Union _)), map_map, map_map; apply Union_eq_F2.
+apply F2_map; intros f _; apply sort_rename_f; exact R0.
+Qed.
+
+Lemma implicit_R : forall ce' ce sa' sa s h ex, Rsort ce' ce -> sa' =S= rs sa ->
+  implicit_group ORN basesort' ce' sa' (r_sel s) (rc h) (map re ex) = implicit_group ORN basesort ce sa s h ex.
+Proof.
+intros ce' ce sa' sa s h ex R0 Hs; unfold implicit_group.
+rewrite (has_agg_c h ce' ce sa' sa R0 Hs); f_equal; [f_equal | ].
+- destruct s as [ | l]; [reflexivity | ]; simpl; rewrite existsb_map'; apply existsb_ext'; intros [e a].
+  apply has_agg_e; assumption.
+- rewrite existsb_map'; apply existsb_ext'; intro e; apply has_agg_e; assumption.
+Qed.
+
+Definition Se (e : SqlFull.sexpr T relname) := sexpr_has_sub (re e) = sexpr_has_sub e.
+Definition Sc (c : SqlFull.scond T relname) := scond_has_sub (rc c) = scond_has_sub c.
+Definition St {X : Type} (x : X) := True.
+
+Ltac ksub := cbn [r_e r_c sexpr_has_sub scond_has_sub]; fold r_e r_c; fold (@sexpr_has_sub T relname) (@scond_has_sub T relname).
+
+Lemma u_const : forall v, Se (E_Const T relname v). Proof. intro v; unfold Se; ksub; reflexivity. Qed.
+Lemma u_col : forall a, Se (E_Col T relname a). Proof. intro a; unfold Se; ksub; reflexivity. Qed.
+Lemma u_fun : forall f l, LE T relname Se l -> Se (E_Fun f l).
+Proof. intros f l Hl; unfold Se; ksub; apply existsb_F; exact Hl. Qed.
+Lemma u_agg : forall ag sq e c, Se e -> Sc c -> Se (E_Agg ag sq e c).
+Proof. intros ag sq e c He Hc; unfold Se, Sc in *; ksub; rewrite He, Hc; reflexivity. Qed.
+Lemma u_aggx : forall ag sq e sep lo c, Se e -> (forall s, sep = Some s -> Se s) -> LO T relname Se lo -> Sc c ->
+  Se (E_AggX ag sq e sep lo c).
+Proof.
+intros ag sq e sep lo c He Hs Hlo Hc; unfold Se, Sc in *; ksub; rewrite He, Hc; f_equal; [f_equal | ].
+- destruct sep as [x | ]; [apply Hs; reflexivity | reflexivity].
+- apply existsb_F; intros [x d n] Ix; apply (Hlo x d n Ix).
+Qed.
+Lemma u_case : forall c e1 e2, Sc c -> Se e1 -> Se e2 -> Se (E_Case c e1 e2).
+Proof. intros c e1 e2 Hc H1 H2; unfold Se, Sc in *; ksub; rewrite Hc, H1, H2; reflexivity. Qed.
+Lemma u_cond : forall c, Sc c -> Se (E_Cond c). Proof. intros c Hc; unfold Se, Sc in *; ksub; exact Hc. Qed.
+Lemma u_sub : forall q, @St (SqlFull.squery T relname) q -> Se (E_Sub q). Proof. intros q _; unfold Se; ksub; reflexivity. Qed.
+Lemma u_grouping : forall x, Se x -> Se (E_Grouping x). Proof. intros x Hx; unfold Se in *; ksub; exact Hx. Qed.
+Lemma u_conj : forall a c1 c2, Sc c1 -> Sc c2 -> Sc (C_Conj a c1 c2).
+Proof. intros a c1 c2 H1 H2; unfold Sc in *; ksub; rewrite H1, H2; reflexivity. Qed.
+Lemma u_not : forall c, Sc c -> Sc (C_Not c). Proof. intros c Hc; unfold Sc in *; ksub; exact Hc. Qed.
+Lemma u_true : Sc (C_True T relname). Proof. unfold Sc; ksub; reflexivity. Qed.
+Lemma u_pred : forall p l, LE T relname Se l -> Sc (C_Pred p l).
+Proof. intros p l Hl; unfold Sc; ksub; apply existsb_F; exact Hl. Qed.
+Lemma u_expr : forall e, Se e -> Sc (C_Expr e). Proof. intros e He; unfold Se, Sc in *; ksub; exact He. Qed.
+Lemma u_quant : forall qtf p l q la, LE T relname Se l -> @St (SqlFull.squery T relname) q -> Sc (C_Quant qtf p l q la).
+Proof. intros; unfold Sc; ksub; reflexivity. Qed.
+Lemma u_in : forall l q la, LE T relname Se l -> @St (SqlFull.squery T relname) q -> Sc (C_In l q la).
+Proof. intros; unfold Sc; ksub; reflexivity. Qed.
+Lemma u_exists : forall q, @St (SqlFull.squery T relname) q -> Sc (C_Exists q). Proof. intros; unfold Sc; ksub; reflexivity. Qed.
+
+(** a renamed expression holds a subquery when the expression does *)
+Lemma has_sub_e : forall e, Se e.
+Proof.
+refine (ind_e T relname Se Sc St St St u_const u_col u_fun u_agg u_aggx u_case u_cond u_sub u_grouping u_conj u_not
+  u_true u_pred u_expr u_quant u_in u_exists _ _ _ _ _ _ _ _ _ _ _ _); intros; exact I.
+Qed.
+
+(** a renamed scalar subquery is a set operation when the subquery is one *)
+Lemma set_term_R : forall q, squery_set_term (rq q) = squery_set_term q.
+Proof.
+fix IH 1; intros [r | o sq q1 q2 | sp | q lo off lim | q lo off ties pct n | q lw | r q1 q2 | sq r q1 q2 q3];
+  cbn [r_q squery_set_term]; fold r_q; try reflexivity; apply IH.
+Qed.
+
+Lemma sspec_merges_R : forall ce' ce sp ex, Rsort ce' ce ->
+  sspec_merges ORN O basesort' ce' (rsp sp) (map re ex) = sspec_merges ORN O basesort ce sp ex.
+Proof.
+intros ce' ce [sq s lf w g h] ex R0.
+change (rsp (Select sq s lf w g h)) with (Select sq (r_sel s) (map rf lf) (rc w) (r_g g) (rc h)).
+unfold sspec_merges; cbv zeta.
+rewrite (implicit_R ce' ce _ _ s h ex R0 (from_sort_R lf ce' ce R0)).
+repeat f_equal.
+all: try (destruct g; reflexivity); try (destruct h; reflexivity); try (destruct lf; reflexivity).
+destruct s as [ | l]; [reflexivity | ]; cbn [r_sel].
+induction l as [ | [e a] l IH]; [reflexivity | ]; cbn [map forallb]; rewrite IH; f_equal.
+  rewrite (has_sub_e e), (cols_e e ce' ce R0); destruct (sc_e ce e); reflexivity.
+Qed.
+
+Lemma keys_R : forall lo : list (sorder T relname),
+  map (fun o => match o with O_By e _ _ => e end) (map (fun o => match o with O_By e d n => O_By (re e) d n end) lo) =
+  map re (map (fun o => match o with O_By e _ _ => e end) lo).
+Proof. intro lo; rewrite !map_map; apply map_ext; intros [e d n]; reflexivity. Qed.
+
+(** a renamed query is merged when the query is *)
+Lemma merges_R : forall q ce' ce, Rsort ce' ce -> squery_merges ORN O basesort' ce' (rq q) = squery_merges ORN O basesort ce q.
+Proof.
+fix IH 1; intros [r | o sq q1 q2 | sp | q lo off lim | q lo off ties pct n | q lw | r q1 q2 | sq r q1 q2 q3] ce' ce H;
+  cbn [r_q squery_merges]; fold r_q; try reflexivity.
+- exact (sspec_merges_R ce' ce sp nil H).
+- destruct off; [reflexivity | ]; destruct lim; [reflexivity | ].
+  rewrite keys_R; f_equal.
+  + assert (E := IH q ce' ce H).
+    destruct q; cbn [r_q] in E |- *; fold r_q in E |- *; try exact E; apply sspec_merges_R; exact H.
+  + f_equal; f_equal; apply existsb_F; intros x _; apply has_sub_e.
+- apply IH, Rsort_cons; [exact H | apply sort_rename; exact H].
+- apply IH, Rsort_cons; [exact H | apply sort_rename; exact H].
+Qed.
+
+(** a renamed row written into a temporary table *)
+Lemma tmp_row_eq : forall u, tmp_row O u =t= mk_tuple T (labels T u) (fun a => tmp_store O (dot T u a)).
+Proof.
+intro u; unfold tmp_row; destruct (forallb _ _) eqn:F; [ | apply Oeset.compare_eq_refl].
+rewrite tuple_eq; split.
+- rewrite Fset.equal_spec; intro a; rewrite (Fset.mem_eq_2 _ _ _ (labels_mk_tuple _ _ _)); reflexivity.
+- intros a Ha; rewrite dot_mk_tuple, Ha; rewrite forallb_forall in F.
+  generalize (F a (proj2 (in_elements_iff _ _) Ha)); rewrite Oset.eq_bool_true_iff; intro G; symmetry; exact G.
+Qed.
+
+Lemma tmp_row_RT : forall t' t, RT t' t -> RT (tmp_row O t') (tmp_row O t).
+Proof.
+intros t' t H; apply (RT_eq_l _ _ _ (tmp_row_eq t')).
+apply (RT_eq_r _ _ _ (Oeset.compare_eq_sym _ _ _ (tmp_row_eq t))).
+apply RT_mk_tuple; [apply RT_labels; exact H | ].
+intros a Ha; rewrite (RT_dot _ _ _ H Ha); reflexivity.
+Qed.
+
+Lemma tmp_rows_R : forall m l' l, RL l' l -> RL (tmp_rows O m l') (tmp_rows O m l).
+Proof.
+intros [ | ] l' l H; [exact H | ]; unfold tmp_rows.
+induction H as [ | x' x l' l Hx _ IH]; constructor; [apply tmp_row_RT; exact Hx | exact IH].
+Qed.
+
 Notation ev' := (eval_sexpr ORN O basesort' instance').
 Notation ec' := (eval_scond ORN O basesort' instance').
 Notation er' := (scond_raises ORN O basesort' instance').
@@ -1265,8 +1408,11 @@ open_e; intros q IH ce' ce env' env Hc He; hid (E_Sub q).
 generalize (IH ce' ce env' env Hc He); intro K.
 rewrite (F2_existsb _ _ _ _ _ _ _ K row_error_RT); destruct (existsb (row_error O) (eq_ ce env q)); [reflexivity | ].
 destruct K as [ | t' t l' l Ht K]; [reflexivity | ].
-assert (V : match {{{labels T t'}}} with a :: nil => dot T t' a | _ => null O end =
-            match {{{labels T t}}} with a :: nil => dot T t a | _ => null O end).
+rewrite set_term_R.
+assert (V : match {{{labels T t'}}} with
+            | a :: nil => if squery_set_term q then tmp_store O (dot T t' a) else dot T t' a | _ => null O end =
+            match {{{labels T t}}} with
+            | a :: nil => if squery_set_term q then tmp_store O (dot T t a) else dot T t a | _ => null O end).
 { assert (L := elements_length _ _ (RT_labels _ _ Ht)).
   assert (M : forall a', In a' ({{{labels T t'}}}) -> In (rhoi a') ({{{labels T t}}})).
   { intros a' Ha; rewrite in_elements_iff in *; rewrite <- (Hrr' a'), (RT_mem _ _ _ Ht) in Ha; exact Ha. }
@@ -1626,7 +1772,8 @@ Lemma q_with : forall r q1 q2, Eqr q1 -> Eqr q2 -> Eqr (SQ_With r q1 q2).
 Proof.
 open_e; intros r q1 q2 IH1 IH2 ce' ce env' env Hc He; unf.
 apply IH2; [ | exact He].
-apply RCE_cons; [exact Hc | apply sort_rename, RCE_Rsort; exact Hc | apply IH1; assumption].
+apply RCE_cons; [exact Hc | apply sort_rename, RCE_Rsort; exact Hc | ].
+rewrite (merges_R q1 ce' ce (RCE_Rsort _ _ Hc)); apply tmp_rows_R, IH1; assumption.
 Qed.
 
 Lemma rec_loop_R : forall (step' step : list (tuple T) -> list (tuple T)) d sa' sa,
@@ -1652,13 +1799,17 @@ Lemma q_withrec : forall sq r q1 q2 q3, Eqr q1 -> Eqr q2 -> Eqr q3 -> Eqr (SQ_Wi
 Proof.
 open_e; intros sq r q1 q2 q3 IH1 IH2 IH3 ce' ce env' env Hc He; unf; cbv zeta.
 assert (R0 := RCE_Rsort _ _ Hc); assert (S1 := sort_rename q1 ce' ce R0).
-assert (B : RL (if is_distinct sq then eval_set_op O Union Set_Distinct (eq' ce' env' (rq q1)) nil else eq' ce' env' (rq q1))
-               (if is_distinct sq then eval_set_op O Union Set_Distinct (eq_ ce env q1) nil else eq_ ce env q1)).
-{ destruct (is_distinct sq); [apply set_op_R; [apply IH1; assumption | constructor] | apply IH1; assumption]. }
+assert (B0 : RL (tmp_rows O false (eq' ce' env' (rq q1))) (tmp_rows O false (eq_ ce env q1)))
+  by (apply tmp_rows_R, IH1; assumption).
+assert (B : RL (if is_distinct sq then eval_set_op O Union Set_Distinct (tmp_rows O false (eq' ce' env' (rq q1))) nil
+                else tmp_rows O false (eq' ce' env' (rq q1)))
+               (if is_distinct sq then eval_set_op O Union Set_Distinct (tmp_rows O false (eq_ ce env q1)) nil
+                else tmp_rows O false (eq_ ce env q1))).
+{ destruct (is_distinct sq); [apply set_op_R; [exact B0 | constructor] | exact B0]. }
 apply IH3; [ | exact He].
 apply RCE_cons; [exact Hc | exact S1 | ].
 apply rec_loop_R; trivial.
-intros w' w Hw; apply IH2; [apply RCE_cons; assumption | exact He].
+intros w' w Hw; apply tmp_rows_R, IH2; [apply RCE_cons; assumption | exact He].
 Qed.
 
 (** ** FROM *)
@@ -1674,7 +1825,7 @@ Qed.
 Lemma fr_query : forall q r, Eqr q -> Ef (Fr_Query q r).
 Proof.
 open_e; intros q r IH ce' ce env' env Hc He; unf.
-apply (F2_map2 _ _ _ _ _ RT); [apply IH; assumption | ].
+apply (F2_map2 _ _ _ _ _ RT); [rewrite (merges_R q ce' ce (RCE_Rsort _ _ Hc)); apply tmp_rows_R, IH; assumption | ].
 intros t' t Ht; cbv zeta; assert (K := rename_RT r _ _ Ht).
 rewrite (row_error_RT _ _ Ht), (row_error_RT _ _ K); destruct (_ && _); [apply err_row_RT | ]; exact K.
 Qed.
@@ -1761,28 +1912,6 @@ Qed.
 
 (** ** SELECT blocks *)
 
-Definition r_g (g : sgroup T relname) : sgroup T relname :=
-  match g with
-  | G_Fine _ _ => G_Fine T relname
-  | G_By l => G_By (map r_e l)
-  | G_Sets ss => G_Sets (map (map r_e) ss)
-  | G_Rollup l => G_Rollup (map r_e l)
-  | G_Cube l => G_Cube (map r_e l)
-  end.
-
-Definition r_sel (s : sselect T relname) : sselect T relname :=
-  match s with
-  | S_Star _ _ => S_Star T relname
-  | S_List l => S_List (map (fun it => match it with S_As e a => S_As (r_e e) (rho a) end) l)
-  end.
-
-Lemma from_sort_R : forall lf ce' ce, Rsort ce' ce ->
-  Fset.Union (A T) (map (sfrom_sort ORN basesort' ce') (map rf lf)) =S= rs (Fset.Union (A T) (map (sfrom_sort ORN basesort ce) lf)).
-Proof.
-intros lf ce' ce R0; rewrite (Fset.equal_eq_2 _ _ _ _ (rs_Union _)), map_map, map_map; apply Union_eq_F2.
-apply F2_map; intros f _; apply sort_rename_f; exact R0.
-Qed.
-
 Lemma where_R : forall lf w ce' ce env' env, RCE ce' ce -> REnv env' env -> (forall f, In f lf -> Ef f) -> Ec w ->
   RL (where_rows ORN O basesort' instance' ce' env' (map rf lf) (rc w)) (where_rows ORN O basesort instance ce env lf w).
 Proof.
@@ -1822,16 +1951,6 @@ assert (G : (fix go (ss : list (list (SqlFull.sexpr T relname))) : list (value T
 { induction ss as [ | l0 ss IH]; [reflexivity | ]; cbn [map]; f_equal;
     [apply M; apply Hg; left; reflexivity | apply IH; intros l1 Hl1; apply Hg; right; exact Hl1]. }
 split; exact G.
-Qed.
-
-Lemma implicit_R : forall ce' ce sa' sa s h ex, Rsort ce' ce -> sa' =S= rs sa ->
-  implicit_group ORN basesort' ce' sa' (r_sel s) (rc h) (map re ex) = implicit_group ORN basesort ce sa s h ex.
-Proof.
-intros ce' ce sa' sa s h ex R0 Hs; unfold implicit_group.
-rewrite (has_agg_c h ce' ce sa' sa R0 Hs); f_equal; [f_equal | ].
-- destruct s as [ | l]; [reflexivity | ]; simpl; rewrite existsb_map'; apply existsb_ext'; intros [e a].
-  apply has_agg_e; assumption.
-- rewrite existsb_map'; apply existsb_ext'; intro e; apply has_agg_e; assumption.
 Qed.
 
 Lemma filter_map_re : forall (p' p : SqlFull.sexpr T relname -> bool) l, (forall x, p' (re x) = p x) ->

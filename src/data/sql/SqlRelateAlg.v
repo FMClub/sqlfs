@@ -19,6 +19,7 @@ Theorem sql_full_alg :
   (forall p l, interp_pred O p l = interp_predicate T p l) ->
   (forall f l, interp_fun O f l = interp_symbol T f l) ->
   (forall v, const_of O v = v) ->
+  (forall v, tmp_store O v = v) ->
   (forall a v, is_null O v = true -> null_of T a = v) ->
   (forall t a, Fset.mem (A T) a (labels T t) = false -> dot T t a = default_value T (type_of_attribute T a)) ->
   (forall ag l, interp_agg O ag l = interp_aggregate T ag l) ->
@@ -35,9 +36,9 @@ Theorem sql_full_alg :
     Febag.mk_bag (Fecol.CBag (CTuple T)) (eval_squery ORN O basesort instance nil nil q') =BE=
     eval_query basesort instance unknown cn nil (sql_query_to_alg basesort q).
 Proof.
-intros T relname ORN O basesort instance H1 H2 H3 H4 H5 H6 H7 H8 A1 pa A2 A3 H9 H10 unknown cn Hcn W q q' Hq Hs Hw.
+intros T relname ORN O basesort instance H1 H2 H3 H4 H5 H6 Hst H7 H8 A1 pa A2 A3 H9 H10 unknown cn Hcn W q q' Hq Hs Hw.
 apply Febag.equal_trans with (eval_sql_query basesort instance unknown cn nil q).
-- apply (sql_full_agree2 T relname ORN O basesort instance H1 H2 H3 H4 H5 H6 H7 H8 pa A1 A2 A3 H9 H10 unknown cn Hcn W q q' Hq Hs).
+- apply (sql_full_agree2 T relname ORN O basesort instance H1 H2 H3 H4 H5 H6 Hst H7 H8 pa A1 A2 A3 H9 H10 unknown cn Hcn W q q' Hq Hs).
 - apply Febag.equal_sym; exact (@sql_query_to_alg_is_sound T relname basesort instance unknown cn Hcn W nil q Hw).
 Qed.
 
@@ -51,6 +52,7 @@ Theorem sql_full_alg3 :
   (forall p l, interp_pred O p l = interp_predicate T p l) ->
   (forall f l, interp_fun O f l = interp_symbol T f l) ->
   (forall v, const_of O v = v) ->
+  (forall v, tmp_store O v = v) ->
   (forall a v, is_null O v = true -> null_of T a = v) ->
   (forall ag l, interp_agg O ag l = interp_aggregate T ag l) ->
   forall perm_ag : aggregate T -> bool,
@@ -67,8 +69,8 @@ Theorem sql_full_alg3 :
     Febag.mk_bag (Fecol.CBag (CTuple T)) (eval_squery ORN O basesort instance nil nil q') =BE=
     eval_query basesort instance unknown cn nil (sql_query_to_alg basesort q).
 Proof.
-intros T relname ORN O basesort instance H1 H2 H3 H4 H5 H6 H7 A1 pa A2 A3 H9 H10 unknown cn Hcn Hin W q q' Hq Hw.
+intros T relname ORN O basesort instance H1 H2 H3 H4 H5 H6 Hst H7 A1 pa A2 A3 H9 H10 unknown cn Hcn Hin W q q' Hq Hw.
 apply Febag.equal_trans with (eval_sql_query basesort instance unknown cn nil q).
-- apply (sql_full_agree3 T relname ORN O basesort instance H1 H2 H3 H4 H5 H6 H7 pa A1 A2 A3 H9 H10 unknown cn Hcn Hin W q q' Hq nil nil (Rnil T relname)).
+- apply (sql_full_agree3 T relname ORN O basesort instance H1 H2 H3 H4 H5 H6 Hst H7 pa A1 A2 A3 H9 H10 unknown cn Hcn Hin W q q' Hq nil nil (Rnil T relname)).
 - apply Febag.equal_sym; exact (@sql_query_to_alg_is_sound T relname basesort instance unknown cn Hcn W nil q Hw).
 Qed.

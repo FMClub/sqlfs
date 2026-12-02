@@ -435,6 +435,9 @@ intros s t u E [H | [H1 H2]]; [left; intro a; rewrite E; apply H | right; split;
 intros a Ha; rewrite E in Ha; exact (H2 a Ha).
 Qed.
 
+Lemma srow_tmp : forall s t, srow s t -> srow s (tmp_row O t).
+Proof. intros s t H; apply (srow_labels s _ t); [apply tmp_row_labels | exact H]. Qed.
+
 Lemma srow_union_l : forall s1 s2 t, mem (err_attr O) (labels T t) = true -> srow s1 t -> srow (s1 unionS s2) t.
 Proof. intros s1 s2 t He H; apply (srow_sub s1); [intros a Ha; rewrite Fset.mem_union, Ha; reflexivity | exact He | exact H]. Qed.
 
@@ -595,10 +598,12 @@ Proof.
 intros r q1 q2 H1 H2 ce env Hce R t; unf.
 change (rok_q ce q1 && rok_q ((r, (ssort ce q1, nil)) :: ce) q2 = true) in R.
 apply andb_true_iff in R; destruct R as [R1 R2].
-assert (S := sorts_same q2 _ ((r, (ssort ce q1, eq_ ce env q1)) :: ce)
-               (same_sorts_cons r (ssort ce q1) nil (eq_ ce env q1) ce ce (same_sorts_refl ce))).
+match goal with |- context [eq_ ((r, (ssort ce q1, ?L)) :: ce) env q2] =>
+  assert (S := sorts_same q2 _ ((r, (ssort ce q1, L)) :: ce)
+                 (same_sorts_cons r (ssort ce q1) nil L ce ce (same_sorts_refl ce))) end.
 rewrite (proj1 S); rewrite (proj2 S) in R2; apply H2; [ | exact R2].
-apply ce_ok_cons; [exact Hce | exact (H1 ce env Hce R1)].
+apply ce_ok_cons; [exact Hce | ].
+apply in_tmp_rows; [exact (H1 ce env Hce R1) | apply srow_tmp].
 Qed.
 
 Lemma s_withrec : forall sq r q1 q2 q3, Qs q1 -> Qs q2 -> Qs q3 -> Qs (SQ_WithRec sq r q1 q2 q3).
@@ -608,16 +613,21 @@ change (rok_q ce q1 && rok_q ((r, (ssort ce q1, nil)) :: ce) q2 && rok_q ((r, (s
         Fset.equal (A T) (ssort ((r, (ssort ce q1, nil)) :: ce) q2) (ssort ce q1) = true) in R.
 rewrite !andb_true_iff in R; destruct R as [[[R1 R2] R3] E].
 set (sa := ssort ce q1) in *.
-assert (Base : forall t, In t (if is_distinct sq then eval_set_op O Union Set_Distinct (eq_ ce env q1) nil else eq_ ce env q1) ->
+assert (Base0 : forall t, In t (tmp_rows O false (eq_ ce env q1)) -> srow sa t)
+  by (apply in_tmp_rows; [exact (H1 ce env Hce R1) | apply srow_tmp]).
+assert (Base : forall t, In t (if is_distinct sq then eval_set_op O Union Set_Distinct (tmp_rows O false (eq_ ce env q1)) nil
+                               else tmp_rows O false (eq_ ce env q1)) ->
           srow sa t).
 { intros t Ht; destruct (is_distinct sq); [apply in_eval_set_op in Ht; destruct Ht as [Ht | []] | ];
-    exact (H1 ce env Hce R1 t Ht). }
-assert (Res : forall t, In t (rec_loop O (fun work => eq_ ((r, (sa, work)) :: ce) env q2) (is_distinct sq) sa rec_fuel
-                              (if is_distinct sq then eval_set_op O Union Set_Distinct (eq_ ce env q1) nil else eq_ ce env q1)
-                              (if is_distinct sq then eval_set_op O Union Set_Distinct (eq_ ce env q1) nil else eq_ ce env q1)) ->
+    exact (Base0 t Ht). }
+assert (Res : forall t, In t (rec_loop O (fun work => tmp_rows O false (eq_ ((r, (sa, work)) :: ce) env q2)) (is_distinct sq) sa rec_fuel
+                              (if is_distinct sq then eval_set_op O Union Set_Distinct (tmp_rows O false (eq_ ce env q1)) nil
+                               else tmp_rows O false (eq_ ce env q1))
+                              (if is_distinct sq then eval_set_op O Union Set_Distinct (tmp_rows O false (eq_ ce env q1)) nil
+                               else tmp_rows O false (eq_ ce env q1))) ->
           srow sa t).
 { apply rec_loop_inv; [apply srow_err, srow_null | | exact Base | exact Base].
-  intros w Hw t Ht.
+  intros w Hw; apply in_tmp_rows; [ | apply srow_tmp]; intros t Ht.
   assert (S := sorts_same q2 _ ((r, (sa, w)) :: ce) (same_sorts_cons r sa nil w ce ce (same_sorts_refl ce))).
   apply (srow_eq (ssort ((r, (sa, w)) :: ce) q2)).
   - rewrite <- (proj1 S); intro a; rewrite Fset.equal_spec in E; apply E.
@@ -702,8 +712,9 @@ Lemma s_fquery : forall q rho, Qs q -> Fs (Fr_Query q rho).
 Proof.
 intros q rho Hq ce env Hce R t; change (rok_q ce q = true) in R; unf; intro Ht.
 apply in_map_iff in Ht; destruct Ht as [u [<- Hu]]; cbv zeta.
+apply (in_tmp_rows O _ _ _ (Hq ce env Hce R) (srow_tmp _)) in Hu.
 destruct rho as [ | l]; cbn [sfrom_sort]; fold (@squery_sort T relname ORN basesort).
-- cbn [SqlFull.rename_tuple]; destruct (_ && _); [apply srow_err | ]; exact (Hq ce env Hce R u Hu).
+- cbn [SqlFull.rename_tuple]; destruct (_ && _); [apply srow_err | ]; exact Hu.
 - destruct (_ && _); [apply srow_err | ]; apply srow_rename.
 Qed.
 

@@ -36,7 +36,7 @@ Definition with_interp (O1 : dialect T)
              (value_of_Z O1) (rat_of O1) (value_of_rat O1) (canon O1) (nulls_smallest O1)
              ks kp ka (is_error O1) (error O1) (err_attr O1) (lazy_symbol O1) (pred_error O1)
              (scalar_first_row O1) (const_of O1) (truth_error O1) (attr_affinity O1) (cmp_coerce O1)
-             (unify_column O1) (window_arg O1) (window_result O1) tf fi pi ai.
+             (unify_column O1) (window_arg O1) (window_result O1) (tmp_store O1) (merge_subquery_items O1) tf fi pi ai.
 
 Hypothesis O1 : dialect T.
 Hypothesis fi : symb -> list value -> value.
@@ -646,7 +646,8 @@ Lemma c_withrec : forall sq r q1 q2 q3, Pq_ q1 -> Pq_ q2 -> Pq_ q3 -> Pq_ (SQ_Wi
 Proof.
 open_case.
 prep; unf; rw_ih.
-assert (S : forall r sa, (fun work => eq2 ((r, (sa, work)) :: ce) env q2) = (fun work => eq1 ((r, (sa, work)) :: ce) env q2))
+assert (S : forall r sa, (fun work => tmp_rows O2 false (eq2 ((r, (sa, work)) :: ce) env q2)) =
+                         (fun work => tmp_rows O1 false (eq1 ((r, (sa, work)) :: ce) env q2)))
   by (intros; extensionality work; rw_ih; reflexivity).
 rewrite S, rec_loop_O2, !eval_set_op_O2; reflexivity.
 Qed.

@@ -709,8 +709,9 @@ Proof.
 open_v; prep_s; unf; cbv zeta.
 match goal with HR : R ?A ?B, H1 : forall ce A B, R A B -> eq_ ce A q1 = eq_ ce B q1 |- _ => rewrite !(H1 _ A B HR) end.
 match goal with HR : R ?A ?B, H2 : forall ce A B, R A B -> eq_ ce A q2 = eq_ ce B q2 |- _ =>
-  assert (S : forall r sa, (fun work => eq_ ((r, (sa, work)) :: ce) A q2) = (fun work => eq_ ((r, (sa, work)) :: ce) B q2))
-    by (intros; extensionality work; apply H2; exact HR); rewrite S end.
+  assert (S : forall r sa, (fun work => tmp_rows O false (eq_ ((r, (sa, work)) :: ce) A q2)) =
+                           (fun work => tmp_rows O false (eq_ ((r, (sa, work)) :: ce) B q2)))
+    by (intros; extensionality work; f_equal; apply H2; exact HR); rewrite S end.
 match goal with H3 : forall ce A B, R A B -> eq_ ce A q3 = eq_ ce B q3 |- _ => apply H3; assumption end.
 Qed.
 

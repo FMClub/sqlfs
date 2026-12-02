@@ -170,6 +170,7 @@ make clean
 | `attr_affinity`、`cmp_coerce` | SQLite 的亲和性（affinity）及比较前的类型转换 |
 | `unify_column` | 集合运算结果中某列的值按该列的类型统一（MySQL 的 `DECIMAL` 精度） |
 | `window_arg`、`window_result` | 窗口函数的参数和结果在窗口计算时被方言保存成的值（MySQL 家族把 `DECIMAL` 参数舍入到它的 scale，MySQL 对结果也这样做） |
+| `tmp_store`、`merge_subquery_items` | 临时表保存的值，以及决定派生表或公共表表达式被合并还是被物化的规则（`squery_merges`、`tmp_rows`：在 MySQL 家族中，被物化的派生表、公共表表达式、递归公共表表达式，以及作为标量子查询读取的集合运算，会把 `DECIMAL` 舍入到它的 scale；见 [Test_Materialize.v](../../src/testing/Test_Materialize.v)） |
 | `table_fun` | 表函数（`generate_series`、`json_each`、`JSON_TABLE` 等） |
 | `interp_fun`、`interp_pred`、`interp_agg` | 函数符号、谓词和聚合的含义 |
 
@@ -294,7 +295,7 @@ make clean
 
 ### 8.1 vsem 与 dialect_of
 
-[Dialects.v](../../src/data/dialects/Dialects.v) 定义记录 `vsem`，即一个方言的值语义：名字；按名字索引的谓词、函数和聚合表（`vs_pred`、`vs_symb`、`vs_agg`）；会成为 `dialect` 字段的各项（`vs_truth`、`vs_eq3`、`vs_order`、`vs_canon`、`vs_nulls_smallest`、`vs_supports`、`vs_scalar_first`、`vs_pred_error`、`vs_const`、`vs_truth_error`、`vs_cmp_coerce`、`vs_unify`、`vs_window_arg`、`vs_window_result`、`vs_table_fun`、`vs_of_rat`）；以及 `vs_client`，即客户端如何打印一个值（`Cell_Value`、`Cell_Number`、`Cell_Text`）。
+[Dialects.v](../../src/data/dialects/Dialects.v) 定义记录 `vsem`，即一个方言的值语义：名字；按名字索引的谓词、函数和聚合表（`vs_pred`、`vs_symb`、`vs_agg`）；会成为 `dialect` 字段的各项（`vs_truth`、`vs_eq3`、`vs_order`、`vs_canon`、`vs_nulls_smallest`、`vs_supports`、`vs_scalar_first`、`vs_pred_error`、`vs_const`、`vs_truth_error`、`vs_cmp_coerce`、`vs_unify`、`vs_window_arg`、`vs_window_result`、`vs_tmp_store`、`vs_merge_subquery_items`、`vs_table_fun`、`vs_of_rat`）；以及 `vs_client`，即客户端如何打印一个值（`Cell_Value`、`Cell_Number`、`Cell_Text`）。
 
 - `vs_interp_symbol d` 按名字查找函数：未知函数，或参数个数不符合该函数的调用（[Arity.v](../../src/data/dialects/Arity.v)），结果是错误值；谓词也可以当作布尔函数使用。
 - `vs_interp_aggregate d` 去掉前缀 `"distinct "` 并按 `vs_canon` 对值去重。

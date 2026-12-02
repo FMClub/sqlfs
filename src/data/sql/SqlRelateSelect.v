@@ -43,6 +43,8 @@ Hypothesis Hcoerce : forall p ks l, cmp_coerce O p ks l = l.
 Hypothesis Hpred : forall p l, interp_pred O p l = interp_predicate T p l.
 Hypothesis Hfun : forall f l, interp_fun O f l = interp_symbol T f l.
 Hypothesis Hconst : forall v, const_of O v = v.
+(** a temporary table keeps the values *)
+Hypothesis Hstore : forall v, tmp_store O v = v.
 Hypothesis Hnull : forall a v, is_null O v = true -> null_of T a = v.
 
 (** * Translation *)
@@ -247,8 +249,9 @@ intros q' c Hc; unfold where_rows; cbn [map fold_left]; rewrite keep_errors_id; 
 cbn [flat_map app]; rewrite app_nil_r, flat_filter by exact Hc; f_equal; f_equal.
 change (eval_sfrom ORN O basesort instance nil nil (Fr_Query q' (Ren_Star T))) with
   (map (fun t => let t' := SqlFull.rename_tuple O (Ren_Star T) t in
-                 if row_error O t && negb (row_error O t') then err_row O t' else t') (eq0 q')).
-cbv zeta; cbn [SqlFull.rename_tuple]; rewrite <- (List.map_id (eq0 q')) at 2.
+                 if row_error O t && negb (row_error O t') then err_row O t' else t')
+       (tmp_rows O (squery_merges ORN O basesort nil q') (eq0 q'))).
+rewrite (tmp_rows_id O Hstore); cbv zeta; cbn [SqlFull.rename_tuple]; rewrite <- (List.map_id (eq0 q')) at 2.
 apply map_ext; intro t; rewrite row_error_false; reflexivity.
 Qed.
 
@@ -474,8 +477,9 @@ Lemma ef_star : forall q', eval_sfrom ORN O basesort instance nil nil (Fr_Query 
 Proof.
 intro q'; change (eval_sfrom ORN O basesort instance nil nil (Fr_Query q' (Ren_Star T))) with
   (map (fun t => let t' := SqlFull.rename_tuple O (Ren_Star T) t in
-                 if row_error O t && negb (row_error O t') then err_row O t' else t') (eq0 q')).
-cbv zeta; cbn [SqlFull.rename_tuple]; rewrite <- (List.map_id (eq0 q')) at 2.
+                 if row_error O t && negb (row_error O t') then err_row O t' else t')
+       (tmp_rows O (squery_merges ORN O basesort nil q') (eq0 q'))).
+rewrite (tmp_rows_id O Hstore); cbv zeta; cbn [SqlFull.rename_tuple]; rewrite <- (List.map_id (eq0 q')) at 2.
 apply map_ext; intro t; rewrite row_error_false; reflexivity.
 Qed.
 
@@ -690,8 +694,9 @@ Proof.
 intros unknown cn q q' la Hq.
 change (ef0 (Fr_Query q' (ren_to (Att_Ren_List la)))) with
   (map (fun t => let t' := SqlFull.rename_tuple O (ren_to (Att_Ren_List la)) t in
-                 if row_error O t && negb (row_error O t') then err_row O t' else t') (eq0 q')).
-cbv zeta; rewrite (map_ext _ (SqlFull.rename_tuple O (ren_to (Att_Ren_List la)))) by (intro t; rewrite row_error_false; reflexivity).
+                 if row_error O t && negb (row_error O t') then err_row O t' else t')
+       (tmp_rows O (squery_merges ORN O basesort nil q') (eq0 q'))).
+rewrite (tmp_rows_id O Hstore); cbv zeta; rewrite (map_ext _ (SqlFull.rename_tuple O (ren_to (Att_Ren_List la)))) by (intro t; rewrite row_error_false; reflexivity).
 cbn [eval_sql_from_item]; rewrite Febag.map_unfold.
 apply Oeset.permut_sym; eapply Oeset.permut_trans; [apply elements_mk_bag_permut | ]; apply Oeset.permut_sym.
 apply permut_map_compat.
@@ -1642,8 +1647,9 @@ Lemma ef_star_R : forall F q', efF F (Fr_Query q' (Ren_Star T)) = eqF F q'.
 Proof.
 intros F q'; change (efF F (Fr_Query q' (Ren_Star T))) with
   (map (fun t => let t' := SqlFull.rename_tuple O (Ren_Star T) t in
-                 if row_error O t && negb (row_error O t') then err_row O t' else t') (eqF F q')).
-cbv zeta; cbn [SqlFull.rename_tuple]; rewrite <- (List.map_id (eqF F q')) at 2.
+                 if row_error O t && negb (row_error O t') then err_row O t' else t')
+       (tmp_rows O (squery_merges ORN O basesort nil q') (eqF F q'))).
+rewrite (tmp_rows_id O Hstore); cbv zeta; cbn [SqlFull.rename_tuple]; rewrite <- (List.map_id (eqF F q')) at 2.
 apply map_ext; intro t; rewrite row_error_false; reflexivity.
 Qed.
 
@@ -1702,8 +1708,9 @@ Proof.
 intros unknown cn Hcn W E F q q' la Hok Hq.
 change (efF F (Fr_Query q' (ren_to (Att_Ren_List la)))) with
   (map (fun t => let t' := SqlFull.rename_tuple O (ren_to (Att_Ren_List la)) t in
-                 if row_error O t && negb (row_error O t') then err_row O t' else t') (eqF F q')).
-cbv zeta; rewrite (map_ext _ (SqlFull.rename_tuple O (ren_to (Att_Ren_List la)))) by (intro t; rewrite row_error_false; reflexivity).
+                 if row_error O t && negb (row_error O t') then err_row O t' else t')
+       (tmp_rows O (squery_merges ORN O basesort nil q') (eqF F q'))).
+rewrite (tmp_rows_id O Hstore); cbv zeta; rewrite (map_ext _ (SqlFull.rename_tuple O (ren_to (Att_Ren_List la)))) by (intro t; rewrite row_error_false; reflexivity).
 cbn [eval_sql_from_item]; rewrite Febag.map_unfold.
 apply Oeset.permut_sym; eapply Oeset.permut_trans; [apply elements_mk_bag_permut | ]; apply Oeset.permut_sym.
 apply (_permut_map (R := fun x y => x =t= y)).
