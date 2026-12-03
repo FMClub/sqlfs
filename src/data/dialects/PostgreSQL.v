@@ -821,7 +821,7 @@ Definition PostgreSQL : vsem :=
              else l)
           (fun l => l)
           (fun v => v) (fun v => v)
-          (fun v => v) false
+          (fun v => v) false false
           pg_table_funs
           (fun q => to_float false (Q2Qc q))
           pg_client.
@@ -871,6 +871,7 @@ Definition PostgreSQL_regress : vsem :=
      vs_cmp_coerce := vs_cmp_coerce PostgreSQL; vs_unify := vs_unify PostgreSQL;
      vs_window_arg := vs_window_arg PostgreSQL; vs_window_result := vs_window_result PostgreSQL;
      vs_tmp_store := vs_tmp_store PostgreSQL; vs_merge_subquery_items := vs_merge_subquery_items PostgreSQL;
+     vs_tmp_dedup := vs_tmp_dedup PostgreSQL;
      vs_table_fun := vs_table_fun PostgreSQL; vs_of_rat := vs_of_rat PostgreSQL;
      (* the dates and the timestamps in the DateStyle *)
      vs_client := fun v => match v with

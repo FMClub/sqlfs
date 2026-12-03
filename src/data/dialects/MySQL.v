@@ -80,6 +80,7 @@ Variable ss : my_session.
 
 Definition is_mysql : bool := match ms_engine ss with Eng_MySQL => true | _ => false end.
 Definition is_maria : bool := match ms_engine ss with Eng_MariaDB => true | _ => false end.
+Definition is_tidb : bool := match ms_engine ss with Eng_TiDB => true | _ => false end.
 
 Let pad := ms_pad ss.
 
@@ -1377,9 +1378,15 @@ Definition mysql_vs (name : string) (supports : feature -> bool) : vsem :=
              values as fields of their types ([QEP_tmp_table::put_record], MySQL bug #109838): a [DECIMAL]
              is rounded to its scale, ties away from zero, in MySQL and MariaDB
              ([SELECT a * 1e8 FROM (SELECT AVG(y) a FROM t) d] of [-1], [0], [0] is [-33330000];
-             [Test_Materialize.v]) *)
-          (if is_mysql || is_maria then my_store_dec else fun v => v)
+             [Test_Materialize.v]); in TiDB too, where an operation which removes duplicates produces the
+             rows (the next field but one) *)
+          my_store_dec
           is_maria
+          (* TiDB 8.5.4 has no temporary table for a derived table or a common table expression: it rounds
+             a [DECIMAL] where [DISTINCT], [UNION], [INTERSECT] or [EXCEPT] produces the rows a query reads,
+             and keeps the value where a grouped block, a [HAVING], a [LIMIT], a window, a block without a
+             table or a recursive common table expression does ([Test_Materialize.v]) *)
+          is_tidb
           my_table_funs
           (* a double; of 10 decimals in MariaDB ([Item_sum_percent_rank], [Item_sum_cume_dist]: [decimals = 10]) *)
           (fun q => let v := to_float false (Q2Qc q) in

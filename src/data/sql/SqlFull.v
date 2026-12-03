@@ -296,8 +296,8 @@ Record dialect : Type :=
       window_result : value -> value;
       (** the value of a column of a temporary table: a derived table, a common table expression or a set
           operation which the dialect materializes keeps its values as fields of their types, which rounds
-          a [DECIMAL] to its scale in the MySQL family ([tmp_rows]); the identity for the other
-          dialects *)
+          a [DECIMAL] to its scale in the MySQL family, TiDB included where [tmp_dedup] says
+          ([tmp_rows]); the identity for the other dialects *)
       tmp_store : value -> value;
       (** which rule decides that a derived table or a common table expression is merged into the query
           which reads it rather than materialized ([squery_merges]): [false] for MySQL's
@@ -306,6 +306,14 @@ Record dialect : Type :=
           ([st_select_lex_unit::can_be_merged]: a subquery in the select list does not, a subquery in
           [ORDER BY] does); it only matters when [tmp_store] is not the identity *)
       merge_subquery_items : bool;
+      (** [true] when the dialect writes no derived table and no common table expression into a temporary
+          table, and keeps a value as a field of its type only where an operation which removes
+          duplicates produces the rows which a query reads ([squery_merges], [squery_dedups]): TiDB,
+          whose plans read a derived table, a common table expression and a recursive one without a
+          temporary table, and round a [DECIMAL] to its scale where [DISTINCT], [UNION], [INTERSECT] or
+          [EXCEPT] removes duplicates ([Test_Materialize.v]); [false] for the other dialects, whose rule
+          of the merge is that of [merge_subquery_items] *)
+      tmp_dedup : bool;
       (** the table functions: the rows of a call, [None] for a function which the dialect does not have
           (TODO 3.4) *)
       table_fun : string -> option (list value -> list (list value));
@@ -1862,7 +1870,7 @@ Definition sspec_merges (ce : cte_env) (sp : sspec) (ex : list sexpr) : bool :=
      end)
   end.
 
-Fixpoint squery_merges (ce : cte_env) (q : squery) {struct q} : bool :=
+Fixpoint squery_merge_rule (ce : cte_env) (q : squery) {struct q} : bool :=
   match q with
   | SQ_Table _ => true
   | SQ_Select sp => sspec_merges ce sp nil
@@ -1870,13 +1878,36 @@ Fixpoint squery_merges (ce : cte_env) (q : squery) {struct q} : bool :=
     let keys := map (fun o => match o with O_By e _ _ => e end) lo in
     match q with
     | SQ_Select sp => sspec_merges ce sp keys
-    | _ => squery_merges ce q
+    | _ => squery_merge_rule ce q
     end &&
     (negb (merge_subquery_items O) || negb (existsb sexpr_has_sub keys))
-  | SQ_With r q1 q2 => squery_merges ((r, (squery_sort ce q1, nil)) :: ce) q2
-  | SQ_WithRec _ r q1 _ q3 => squery_merges ((r, (squery_sort ce q1, nil)) :: ce) q3
+  | SQ_With r q1 q2 => squery_merge_rule ((r, (squery_sort ce q1, nil)) :: ce) q2
+  | SQ_WithRec _ r q1 _ q3 => squery_merge_rule ((r, (squery_sort ce q1, nil)) :: ce) q3
   | SQ_Set _ _ _ _ | SQ_Order _ _ _ _ | SQ_Fetch _ _ _ _ _ _ | SQ_Window _ _ => false
   end.
+
+(** Do the rows of a query come from an operation which removes duplicates: a [DISTINCT] block, or a
+    [UNION], [INTERSECT] or [EXCEPT] without [ALL], under an [ORDER BY], a [LIMIT] or windows? *)
+Fixpoint squery_dedups (q : squery) : bool :=
+  match q with
+  | SQ_Select (Select sq _ _ _ _ _) => is_distinct sq
+  | SQ_Set _ sq _ _ => is_distinct sq
+  | SQ_Order q _ _ _ | SQ_Fetch q _ _ _ _ _ | SQ_Window q _ => squery_dedups q
+  | SQ_With _ _ q2 => squery_dedups q2
+  | SQ_WithRec _ _ _ _ q3 => squery_dedups q3
+  | SQ_Table _ => false
+  end.
+
+(** The rows of a query that another one reads as a derived table or a common table expression are read
+    as they are ([true], see [tmp_rows]) or as a temporary table keeps them ([false]). In the dialects
+    which have temporary tables for them, this is the rule of the merge ([squery_merge_rule]). TiDB
+    ([tmp_dedup]) keeps every value but those of the rows that an operation which removes duplicates
+    produces ([squery_dedups]): over [t(a INT, d DECIMAL(6,2))] holding [1.25], [SELECT x*3 FROM (SELECT
+    DISTINCT d/3 AS x FROM t) o0] is [1.250001], while TiDB 8.5.4 gives [1.250000] when [o0] is
+    grouped, has a [HAVING], a [LIMIT], a window, no table, or is a recursive common table expression,
+    where MySQL and MariaDB round. *)
+Definition squery_merges (ce : cte_env) (q : squery) : bool :=
+  if tmp_dedup O then negb (squery_dedups q) else squery_merge_rule ce q.
 
 (** Is a scalar subquery a set operation (under an [ORDER BY] or a [LIMIT])? Its rows are then those of
     the temporary table of the set operation (MySQL and MariaDB: [(SELECT 1/3 UNION ALL SELECT 2)] is
@@ -1888,6 +1919,13 @@ Fixpoint squery_set_term (q : squery) : bool :=
   | SQ_With _ _ q2 => squery_set_term q2
   | _ => false
   end.
+
+(** Is the value of a scalar subquery the value which a temporary table keeps: in TiDB ([tmp_dedup]),
+    when an operation which removes duplicates produces its row ([(SELECT DISTINCT d/3 FROM t WHERE
+    ...)] is rounded to its scale, [(SELECT d/3 FROM t ... LIMIT 1)] is not); in the other dialects,
+    when it is a set operation *)
+Definition squery_scalar_stored (q : squery) : bool :=
+  if tmp_dedup O then squery_dedups q else squery_set_term q.
 
 (** The sort key of a row: a column of the row itself when the key is the name
     of such a column, the key evaluated in the environment of the row
@@ -2045,7 +2083,7 @@ Fixpoint eval_sexpr (ce : cte_env) (env : senv) (e : sexpr) {struct e} : value :
         match rest, scalar_first_row O with
         | _ :: _, false => error O "subquery returns more than one row"
         | _, _ => match {{{labels T t}}} with
-                  | a :: nil => if squery_set_term q then tmp_store O (dot T t a) else dot T t a
+                  | a :: nil => if squery_scalar_stored q then tmp_store O (dot T t a) else dot T t a
                   | _ => null O
                   end
         end
@@ -2213,11 +2251,12 @@ with eval_squery (ce : cte_env) (env : senv) (q : squery) {struct q} : list tupl
   | SQ_WithRec sq r q1 q2 q3 =>
     let sa := squery_sort ce q1 in
     let dedup (l : list tuple) := eval_set_op Union Set_Distinct l nil in
-    (* the rows of the anchor and of each step are written into the temporary table of the expression *)
-    let base0 := tmp_rows false (eval_squery ce env q1) in
+    (* the rows of the anchor and of each step are written into the temporary table of the expression, in
+       the dialects which have one ([tmp_dedup] is [false]) *)
+    let base0 := tmp_rows (tmp_dedup O) (eval_squery ce env q1) in
     let base := if is_distinct sq then dedup base0 else base0 in
     (* the working table is replaced at each step; [rec_fuel] bounds the number of steps *)
-    let res := rec_loop (fun work => tmp_rows false (eval_squery ((r, (sa, work)) :: ce) env q2)) (is_distinct sq) sa rec_fuel base base in
+    let res := rec_loop (fun work => tmp_rows (tmp_dedup O) (eval_squery ((r, (sa, work)) :: ce) env q2)) (is_distinct sq) sa rec_fuel base base in
     eval_squery ((r, (sa, res)) :: ce) env q3
   end
 

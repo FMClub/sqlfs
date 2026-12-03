@@ -30,7 +30,7 @@ Definition paper : dialect TNull :=
              (fun _ _ => true) (fun _ => true) (fun _ => true)
              (fun _ => false) Value_Err (Attr_string "#error")
              (fun _ => false) (fun _ _ => false) false (fun v => v) (fun _ => false)
-             (fun _ => 0%nat) (fun _ _ l => l) (fun l => l) (fun v => v) (fun v => v) (fun v => v) false (fun _ => None)
+             (fun _ => 0%nat) (fun _ _ l => l) (fun l => l) (fun v => v) (fun v => v) (fun v => v) false false (fun _ => None)
              interp_symbol interp_predicate interp_aggregate.
 
 (** the aggregates which count *)
