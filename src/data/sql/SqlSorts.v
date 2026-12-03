@@ -613,18 +613,18 @@ change (rok_q ce q1 && rok_q ((r, (ssort ce q1, nil)) :: ce) q2 && rok_q ((r, (s
         Fset.equal (A T) (ssort ((r, (ssort ce q1, nil)) :: ce) q2) (ssort ce q1) = true) in R.
 rewrite !andb_true_iff in R; destruct R as [[[R1 R2] R3] E].
 set (sa := ssort ce q1) in *.
-assert (Base0 : forall t, In t (tmp_rows O false (eq_ ce env q1)) -> srow sa t)
+assert (Base0 : forall t, In t (tmp_rows O (tmp_dedup O) (eq_ ce env q1)) -> srow sa t)
   by (apply in_tmp_rows; [exact (H1 ce env Hce R1) | apply srow_tmp]).
-assert (Base : forall t, In t (if is_distinct sq then eval_set_op O Union Set_Distinct (tmp_rows O false (eq_ ce env q1)) nil
-                               else tmp_rows O false (eq_ ce env q1)) ->
+assert (Base : forall t, In t (if is_distinct sq then eval_set_op O Union Set_Distinct (tmp_rows O (tmp_dedup O) (eq_ ce env q1)) nil
+                               else tmp_rows O (tmp_dedup O) (eq_ ce env q1)) ->
           srow sa t).
 { intros t Ht; destruct (is_distinct sq); [apply in_eval_set_op in Ht; destruct Ht as [Ht | []] | ];
     exact (Base0 t Ht). }
-assert (Res : forall t, In t (rec_loop O (fun work => tmp_rows O false (eq_ ((r, (sa, work)) :: ce) env q2)) (is_distinct sq) sa rec_fuel
-                              (if is_distinct sq then eval_set_op O Union Set_Distinct (tmp_rows O false (eq_ ce env q1)) nil
-                               else tmp_rows O false (eq_ ce env q1))
-                              (if is_distinct sq then eval_set_op O Union Set_Distinct (tmp_rows O false (eq_ ce env q1)) nil
-                               else tmp_rows O false (eq_ ce env q1))) ->
+assert (Res : forall t, In t (rec_loop O (fun work => tmp_rows O (tmp_dedup O) (eq_ ((r, (sa, work)) :: ce) env q2)) (is_distinct sq) sa rec_fuel
+                              (if is_distinct sq then eval_set_op O Union Set_Distinct (tmp_rows O (tmp_dedup O) (eq_ ce env q1)) nil
+                               else tmp_rows O (tmp_dedup O) (eq_ ce env q1))
+                              (if is_distinct sq then eval_set_op O Union Set_Distinct (tmp_rows O (tmp_dedup O) (eq_ ce env q1)) nil
+                               else tmp_rows O (tmp_dedup O) (eq_ ce env q1))) ->
           srow sa t).
 { apply rec_loop_inv; [apply srow_err, srow_null | | exact Base | exact Base].
   intros w Hw; apply in_tmp_rows; [ | apply srow_tmp]; intros t Ht.
