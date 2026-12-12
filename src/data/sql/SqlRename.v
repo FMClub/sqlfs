@@ -1210,6 +1210,16 @@ fix IH 1; intros [r | o sq q1 q2 | sp | q lo off lim | q lo off ties pct n | q l
   cbn [r_q squery_set_term]; fold r_q; try reflexivity; apply IH.
 Qed.
 
+(** a renamed query removes duplicates when the query does *)
+Lemma dedups_R : forall q, squery_dedups (rq q) = squery_dedups q.
+Proof.
+fix IH 1; intros [r | o sq q1 q2 | [sq s lf w g h] | q lo off lim | q lo off ties pct n | q lw | r q1 q2 | sq r q1 q2 q3];
+  cbn [r_q r_s squery_dedups]; fold r_q; try reflexivity; apply IH.
+Qed.
+
+Lemma scalar_stored_R : forall q, squery_scalar_stored O (rq q) = squery_scalar_stored O q.
+Proof. intro q; unfold squery_scalar_stored; rewrite dedups_R, set_term_R; reflexivity. Qed.
+
 Lemma sspec_merges_R : forall ce' ce sp ex, Rsort ce' ce ->
   sspec_merges ORN O basesort' ce' (rsp sp) (map re ex) = sspec_merges ORN O basesort ce sp ex.
 Proof.
@@ -1230,10 +1240,11 @@ Lemma keys_R : forall lo : list (sorder T relname),
 Proof. intro lo; rewrite !map_map; apply map_ext; intros [e d n]; reflexivity. Qed.
 
 (** a renamed query is merged when the query is *)
-Lemma merges_R : forall q ce' ce, Rsort ce' ce -> squery_merges ORN O basesort' ce' (rq q) = squery_merges ORN O basesort ce q.
+Lemma merge_rule_R : forall q ce' ce, Rsort ce' ce ->
+  squery_merge_rule ORN O basesort' ce' (rq q) = squery_merge_rule ORN O basesort ce q.
 Proof.
 fix IH 1; intros [r | o sq q1 q2 | sp | q lo off lim | q lo off ties pct n | q lw | r q1 q2 | sq r q1 q2 q3] ce' ce H;
-  cbn [r_q squery_merges]; fold r_q; try reflexivity.
+  cbn [r_q squery_merge_rule]; fold r_q; try reflexivity.
 - exact (sspec_merges_R ce' ce sp nil H).
 - destruct off; [reflexivity | ]; destruct lim; [reflexivity | ].
   rewrite keys_R; f_equal.
@@ -1242,6 +1253,11 @@ fix IH 1; intros [r | o sq q1 q2 | sp | q lo off lim | q lo off ties pct n | q l
   + f_equal; f_equal; apply existsb_F; intros x _; apply has_sub_e.
 - apply IH, Rsort_cons; [exact H | apply sort_rename; exact H].
 - apply IH, Rsort_cons; [exact H | apply sort_rename; exact H].
+Qed.
+
+Lemma merges_R : forall q ce' ce, Rsort ce' ce -> squery_merges ORN O basesort' ce' (rq q) = squery_merges ORN O basesort ce q.
+Proof.
+intros q ce' ce H; unfold squery_merges; rewrite dedups_R, (merge_rule_R q ce' ce H); reflexivity.
 Qed.
 
 (** a renamed row written into a temporary table *)
@@ -1408,11 +1424,11 @@ open_e; intros q IH ce' ce env' env Hc He; hid (E_Sub q).
 generalize (IH ce' ce env' env Hc He); intro K.
 rewrite (F2_existsb _ _ _ _ _ _ _ K row_error_RT); destruct (existsb (row_error O) (eq_ ce env q)); [reflexivity | ].
 destruct K as [ | t' t l' l Ht K]; [reflexivity | ].
-rewrite set_term_R.
+rewrite scalar_stored_R.
 assert (V : match {{{labels T t'}}} with
-            | a :: nil => if squery_set_term q then tmp_store O (dot T t' a) else dot T t' a | _ => null O end =
+            | a :: nil => if squery_scalar_stored O q then tmp_store O (dot T t' a) else dot T t' a | _ => null O end =
             match {{{labels T t}}} with
-            | a :: nil => if squery_set_term q then tmp_store O (dot T t a) else dot T t a | _ => null O end).
+            | a :: nil => if squery_scalar_stored O q then tmp_store O (dot T t a) else dot T t a | _ => null O end).
 { assert (L := elements_length _ _ (RT_labels _ _ Ht)).
   assert (M : forall a', In a' ({{{labels T t'}}}) -> In (rhoi a') ({{{labels T t}}})).
   { intros a' Ha; rewrite in_elements_iff in *; rewrite <- (Hrr' a'), (RT_mem _ _ _ Ht) in Ha; exact Ha. }
@@ -1799,12 +1815,12 @@ Lemma q_withrec : forall sq r q1 q2 q3, Eqr q1 -> Eqr q2 -> Eqr q3 -> Eqr (SQ_Wi
 Proof.
 open_e; intros sq r q1 q2 q3 IH1 IH2 IH3 ce' ce env' env Hc He; unf; cbv zeta.
 assert (R0 := RCE_Rsort _ _ Hc); assert (S1 := sort_rename q1 ce' ce R0).
-assert (B0 : RL (tmp_rows O false (eq' ce' env' (rq q1))) (tmp_rows O false (eq_ ce env q1)))
+assert (B0 : RL (tmp_rows O (tmp_dedup O) (eq' ce' env' (rq q1))) (tmp_rows O (tmp_dedup O) (eq_ ce env q1)))
   by (apply tmp_rows_R, IH1; assumption).
-assert (B : RL (if is_distinct sq then eval_set_op O Union Set_Distinct (tmp_rows O false (eq' ce' env' (rq q1))) nil
-                else tmp_rows O false (eq' ce' env' (rq q1)))
-               (if is_distinct sq then eval_set_op O Union Set_Distinct (tmp_rows O false (eq_ ce env q1)) nil
-                else tmp_rows O false (eq_ ce env q1))).
+assert (B : RL (if is_distinct sq then eval_set_op O Union Set_Distinct (tmp_rows O (tmp_dedup O) (eq' ce' env' (rq q1))) nil
+                else tmp_rows O (tmp_dedup O) (eq' ce' env' (rq q1)))
+               (if is_distinct sq then eval_set_op O Union Set_Distinct (tmp_rows O (tmp_dedup O) (eq_ ce env q1)) nil
+                else tmp_rows O (tmp_dedup O) (eq_ ce env q1))).
 { destruct (is_distinct sq); [apply set_op_R; [exact B0 | constructor] | exact B0]. }
 apply IH3; [ | exact He].
 apply RCE_cons; [exact Hc | exact S1 | ].

@@ -22,7 +22,7 @@ Require Import Bool3 FlatData ListFacts OrderedSet
         FiniteSet FiniteBag FiniteCollection Tree Formula SqlFull.
 
 Require Import Values TuplesImpl GenericInstance SqlSyntax SqlFullSyntax
-        Dialects ValueKit PostgreSQL MySQL MariaDB SpecRunner.
+        Dialects ValueKit PostgreSQL MySQL MariaDB TiDB SpecRunner.
 
 Import Tuple.
 Import ListNotations.
@@ -168,6 +168,144 @@ Proof. check. Qed.
 Example materialize_mariadb : failures MariaDB (common ++ maria_cases) = [].
 Proof. check. Qed.
 
+(** TiDB 8.5.4, run on 2026-12-03 on the same tables. Its plans have no temporary table for a derived
+    table or a common table expression: it rounds a [DECIMAL] to its scale where an operation which
+    removes duplicates ([DISTINCT], [UNION], [EXCEPT]) produces the rows a query reads, and keeps the
+    value where MySQL and MariaDB round a grouped block, a [HAVING], a [LIMIT], a window, a block without
+    a table and a recursive common table expression ([tmp_dedup]). [AVG] is left out: TiDB's [AVG(y)]
+    holds 4 places ([SELECT AVG(y)*100000000 FROM t] is [-33330000.0000]), a difference of its record
+    which is not about temporary tables. *)
+Notation big30 e := (fn "*" [e; int 1000000000000000000000000000000]).
+(** [y * 0.0000000000000003 * 0.000000000000005]: a product of scale 30 (16 + 15 places, capped at
+    [DECIMAL_MAX_SCALE]) which holds 31 places: [-0.0000000000000000000000000000015] for [y = -1] *)
+Definition prod := fn "*" [fn "*" [col y; cst (VD 3 16)]; cst (VD 5 15)].
+Definition prod_m1 := select_where [as_ prod a] [from_table "t"] is_m1.
+Definition outer30 (q : squery) := select_where [as_ (big30 (col a)) c0] [from_query q] c_true.
+Definition m15 := "-1.500000000000000000000000000000".
+Definition m2 := "-2.000000000000000000000000000000".
+Definition z30 := "0.000000000000000000000000000000".
+
+Definition tidb_cases : list spec_case :=
+  [ case "merged" (outer third_m1) [["-33333333.3000"]]
+      "SELECT a*100000000 FROM (SELECT y/3 a FROM t WHERE y = -1) d";
+    case "distinct" (outer (select_distinct [as_ third a] [from_table "t"] is_m1)) [["-33330000.0000"]]
+      "SELECT a*100000000 FROM (SELECT DISTINCT y/3 a FROM t WHERE y = -1) d";
+    case "distinct_limit" (outer (order_limit (select_distinct [as_ third a] [from_table "t"] is_m1) [] None (Some 5%N)))
+      [["-33330000.0000"]]
+      "SELECT a*100000000 FROM (SELECT DISTINCT y/3 a FROM t WHERE y = -1 LIMIT 5) d";
+    case "limit" (outer (order_limit third_m1 [] None (Some 5%N))) [["-33333333.3000"]]
+      "SELECT a*100000000 FROM (SELECT y/3 a FROM t WHERE y = -1 LIMIT 5) d";
+    case "union" (outer (set_op_ Union Set_Distinct third_m1 (select_where [as_ (int 0) a] [] c_true)))
+      [["-33330000.0000"]; ["0.0000"]]
+      "SELECT a*100000000 FROM (SELECT y/3 a FROM t WHERE y = -1 UNION SELECT 0) d";
+    case "except" (outer (set_op_ Diff Set_Distinct third_m1 (select_where [as_ (int 0) a] [] c_true)))
+      [["-33330000.0000"]]
+      "SELECT a*100000000 FROM (SELECT y/3 a FROM t WHERE y = -1 EXCEPT SELECT 0) d";
+    (* two blocks of the same type: no conversion to the type of the column, the value is kept *)
+    case "union_all_same" (outer (set_op_ Union Set_All third_m1 third_m1))
+      [["-33333333.3000"]; ["-33333333.3000"]]
+      "SELECT a*100000000 FROM (SELECT y/3 a FROM t WHERE y = -1 UNION ALL SELECT y/3 FROM t WHERE y = -1) d";
+    case "window"
+      (select_where [as_ (big (col a)) c0; as_ (col r) c1]
+                    [from_query (window third_m1 [w_as w_row_number [] [] r])] c_true)
+      [["-33333333.3000"; "1"]]
+      "SELECT a*100000000, r FROM (SELECT y/3 a, ROW_NUMBER() OVER () r FROM t WHERE y = -1) d";
+    case "group_by" (outer (select_group [as_ third a] [from_table "t"] is_m1 [col y] c_true)) [["-33333333.3000"]]
+      "SELECT a*100000000 FROM (SELECT y/3 a FROM t WHERE y = -1 GROUP BY y) d";
+    case "having" (outer (select_full Set_All (s_list [as_ third a]) [from_table "t"] is_m1 g_fine (pred "<" [third; int 0])))
+      [["-33333333.3000"]]
+      "SELECT a*100000000 FROM (SELECT y/3 a FROM t WHERE y = -1 HAVING a < 0) d";
+    case "literal" (outer (select_where [as_ (fn "/" [int (-1); int 3]) a] [] c_true)) [["-33333333.3000"]]
+      "SELECT a*100000000 FROM (SELECT -1/3 a) d";
+    case "order" (outer (order_by third_m1 [o_by (col y) Asc])) [["-33333333.3000"]]
+      "SELECT a*100000000 FROM (SELECT y/3 a FROM t WHERE y = -1 ORDER BY y) d";
+    case "ties"
+      (select_where [as_ (col x) c0; as_ (big (col a)) c1]
+         [from_query (order_limit (select_where [as_ (col x) x; as_ (fn "/" [col x; int 20000]) a] [from_table "u"] c_true)
+                                  [] None (Some 9%N))] c_true)
+      [["1"; "5000.0000"]; ["2"; "10000.0000"]; ["-1"; "-5000.0000"]; ["3"; "15000.0000"]]
+      "SELECT x, a*100000000 FROM (SELECT x, x/20000 a FROM u LIMIT 9) d";
+    case "cte_merged" (with_ "c" third_m1 (select_where [as_ (big (col a)) c0] [from_table "c"] c_true))
+      [["-33333333.3000"]]
+      "WITH c AS (SELECT y/3 a FROM t WHERE y = -1) SELECT a*100000000 FROM c";
+    case "cte_distinct"
+      (with_ "c" (select_distinct [as_ third a] [from_table "t"] is_m1) (select_where [as_ (big (col a)) c0] [from_table "c"] c_true))
+      [["-33330000.0000"]]
+      "WITH c AS (SELECT DISTINCT y/3 a FROM t WHERE y = -1) SELECT a*100000000 FROM c";
+    case "recursive"
+      (with_rec Set_All "c" (select_where [as_ third a; as_ (int 1) n] [from_table "t"] is_m1)
+         (select_where [as_ (col a) a; as_ (fn "+" [col n; int 1]) n] [from_table "c"] (pred "<" [col n; int 2]))
+         (select_where [as_ (big (col a)) c0; as_ (col n) c1] [from_table "c"] c_true))
+      [["-33333333.3000"; "1"]; ["-33333333.3000"; "2"]]
+      "WITH RECURSIVE c(a, n) AS (SELECT y/3, 1 FROM t WHERE y = -1 UNION ALL SELECT a, n+1 FROM c WHERE n < 2) SELECT a*100000000, n FROM c";
+    case "recursive_distinct"
+      (with_rec Set_Distinct "c" (select_where [as_ third a; as_ (int 1) n] [from_table "t"] is_m1)
+         (select_where [as_ (col a) a; as_ (fn "+" [col n; int 1]) n] [from_table "c"] (pred "<" [col n; int 2]))
+         (select_where [as_ (big (col a)) c0; as_ (col n) c1] [from_table "c"] c_true))
+      [["-33333333.3000"; "1"]; ["-33333333.3000"; "2"]]
+      "WITH RECURSIVE c(a, n) AS (SELECT y/3, 1 FROM t WHERE y = -1 UNION SELECT a, n+1 FROM c WHERE n < 2) SELECT a*100000000, n FROM c";
+    case "const_subquery"
+      (outer (select_where [as_ third a; as_ (e_sub (select_where [as_ (agg "max" (col x)) c0] [from_table "u"] c_true)) b]
+                           [from_table "t"] is_m1))
+      [["-33333333.3000"]]
+      "SELECT a*100000000 FROM (SELECT y/3 a, (SELECT MAX(x) FROM u) b FROM t WHERE y = -1) d";
+    case "dependent_subquery" dependent_subquery [["-33333333.3000"]] dependent_sql;
+    case "order_subquery" order_subquery [["-33333333.3000"]] order_sql;
+    (* scalar subqueries: one whose row [DISTINCT] or [UNION] produces is rounded, one under a [LIMIT] is not *)
+    case "scalar_distinct"
+      (select_where [as_ (big (e_sub (select_distinct [as_ third c0] [from_table "t"] is_m1))) c0] [] c_true)
+      [["-33330000.0000"]]
+      "SELECT (SELECT DISTINCT y/3 FROM t WHERE y = -1)*100000000";
+    case "scalar_union"
+      (select_where [as_ (big (e_sub (order_limit (set_op_ Union Set_Distinct (select_where [as_ third c0] [from_table "t"] is_m1)
+                                                                       (select_where [as_ (int 7) c0] [] c_true))
+                                                    [o_by (col c0) Asc] None (Some 1%N)))) c0] [] c_true)
+      [["-33330000.0000"]]
+      "SELECT (SELECT y/3 FROM t WHERE y = -1 UNION SELECT 7 ORDER BY 1 LIMIT 1)*100000000";
+    case "scalar_limit"
+      (select_where [as_ (big (e_sub (order_limit (select_where [as_ third c0] [from_table "t"] is_m1)
+                                                    [o_by (col c0) Asc] None (Some 1%N)))) c0] [] c_true)
+      [["-33333333.3000"]]
+      "SELECT (SELECT y/3 FROM t WHERE y = -1 ORDER BY 1 LIMIT 1)*100000000";
+    (* a product of decimal literals with 31 places: the same rule *)
+    case "product" (outer30 prod_m1) [[m15]]
+      "SELECT a*1000000000000000000000000000000 FROM (SELECT y*0.0000000000000003*0.000000000000005 a FROM t WHERE y = -1) d";
+    case "product_distinct" (outer30 (select_distinct [as_ prod a] [from_table "t"] is_m1)) [[m2]]
+      "SELECT a*1000000000000000000000000000000 FROM (SELECT DISTINCT y*0.0000000000000003*0.000000000000005 a FROM t WHERE y = -1) d";
+    case "product_limit" (outer30 (order_limit prod_m1 [] None (Some 5%N))) [[m15]]
+      "SELECT a*1000000000000000000000000000000 FROM (SELECT y*0.0000000000000003*0.000000000000005 a FROM t WHERE y = -1 LIMIT 5) d";
+    case "product_group" (outer30 (select_group [as_ prod a] [from_table "t"] is_m1 [col y] c_true)) [[m15]]
+      "SELECT a*1000000000000000000000000000000 FROM (SELECT y*0.0000000000000003*0.000000000000005 a FROM t WHERE y = -1 GROUP BY y) d";
+    (* the block of the product has the type of the column: no conversion, the value is kept *)
+    case "product_union_all" (outer30 (set_op_ Union Set_All prod_m1 (select_where [as_ (int 0) a] [] c_true))) [[m15]; [z30]]
+      "SELECT a*1000000000000000000000000000000 FROM (SELECT y*0.0000000000000003*0.000000000000005 a FROM t WHERE y = -1 UNION ALL SELECT 0) d";
+    case "product_except" (outer30 (set_op_ Diff Set_Distinct prod_m1 (select_where [as_ (int 0) a] [] c_true))) [[m2]]
+      "SELECT a*1000000000000000000000000000000 FROM (SELECT y*0.0000000000000003*0.000000000000005 a FROM t WHERE y = -1 EXCEPT SELECT 0) d";
+    case "product_scalar_distinct"
+      (select_where [as_ (big30 (e_sub (select_distinct [as_ prod c0] [from_table "t"] is_m1))) c0] [] c_true) [[m2]]
+      "SELECT (SELECT DISTINCT y*0.0000000000000003*0.000000000000005 FROM t WHERE y = -1)*1000000000000000000000000000000" ].
+
+Example materialize_tidb : failures TiDB tidb_cases = [].
+Proof. check. Qed.
+
+(** Not modelled in TiDB's record (recorded here, not tested):
+    - a block of a [UNION ALL] whose type is not that of the column is converted to it (a [Cast] in the
+      plan), which rounds: [SELECT a*100000000 FROM (SELECT y/3 a FROM t WHERE y = -1 UNION ALL SELECT
+      0) d] is [-33330000.0000] (the column is [DECIMAL(20,6)], the block [y/3] is not),
+      [SELECT 1/3 a UNION ALL SELECT 0.500000] stores [0.333333], [(SELECT y/3 FROM t WHERE y = -1 UNION
+      ALL SELECT 7 ORDER BY 1 LIMIT 1)] is [-0.3333], and the product above under [UNION ALL SELECT y
+      FROM t WHERE y = -1] is rounded; [SqlFull.v] has no widths of types to decide it;
+    - a [DISTINCT] block under a [UNION ALL] is rounded ([(SELECT DISTINCT y/3 a FROM t WHERE y = -1)
+      UNION ALL (SELECT y/3 FROM t WHERE y = -1)] gives [-0.3333] and [-0.333333333]): the model rounds
+      where the rows of the query read are produced, not inside;
+    - a [DISTINCT] that a key makes redundant is removed by the planner and does not round
+      ([SELECT DISTINCT d/3 x, a FROM t GROUP BY a, d] with the primary key [a]);
+    - [x IN (SELECT DISTINCT ...)] and [x IN (... UNION ...)] compare [x] with the rounded values of
+      the sub-query (a semi join over a hash aggregation), as [INTERSECT] does (TB2 of SQLMRLab);
+    - a [DECIMAL] holding more than 30 places has no key in TiDB: [UNION] keeps its duplicates
+      ([SELECT y*0.0000000000000003*0.000000000000005 a FROM t WHERE y = 0 UNION SELECT 0] has three
+      rows), [INTERSECT] fails with error 8029 [Bad Number]; MySQL 8.4 gives one row and [-0.0...02]. *)
+
 (** PostgreSQL's [numeric] keeps its digits in a temporary table: [tmp_store] is the identity there, and
     the aggregate read through a derived table is the aggregate itself *)
 Definition pg_rows (q : squery) := map (map show_cell) (run_rows PostgreSQL (case "" q [] "") 1).
@@ -182,6 +320,9 @@ Proof. check. Qed.
       [-0.3333] too.
     - the rows of a set operation are compared, for [UNION], [INTERSECT], [EXCEPT], as they are stored:
       [SELECT 1/3 UNION SELECT 0.3333] is one row on both servers, two rows here.
+    - a scalar subquery with [DISTINCT] over a table without an index is stored by MySQL 8.4 and MariaDB:
+      [SELECT (SELECT DISTINCT y/3 FROM t WHERE y = -1)*100000000] is [-33330000.0000] on both, here
+      [-33333333.3000]; with a lookup by a primary key it is not stored;
     - a grouped query which aggregates through a temporary table (no index for the [GROUP BY]) stores its
       aggregates: [SELECT g, SUM(y/3) FROM v GROUP BY g] over three rows [(1, -1)] is [-0.9999] without an
       index on [g] and [-1.0000] with one, on both servers. *)
