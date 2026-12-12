@@ -95,14 +95,19 @@ formal model captures, from the source of MariaDB and TiDB (`MariaDB/server` at 
 |---|---|---|---|---|---|
 | Default collation | `utf8mb4_0900_ai_ci`, NO PAD | `utf8mb4_uca1400_ai_ci`, PAD SPACE | `utf8mb4_bin`, PAD SPACE: case sensitive | as MySQL | as MySQL |
 | `ONLY_FULL_GROUP_BY` by default | yes | no | yes | yes | yes |
-| `INTERSECT`, `EXCEPT` (with `ALL`) | yes (8.0.31) | yes | yes | yes | no (MySQL 8.0.18) |
-| `FULL JOIN` | no | no | yes (`FULL OUTER JOIN`) | no | no |
-| `LATERAL` | yes | no | yes | yes | yes |
+| `INTERSECT`, `EXCEPT` (with `ALL`) | yes (8.0.31) | yes | without `ALL` (the planner refuses `ALL`, error 1105) | yes | no (MySQL 8.0.18) |
+| `FULL JOIN` | no | no | no (parsed; a syntax error in 8.5.4, error 1235 in 9.0.0-beta.2.pre) | no | no |
+| `LATERAL` | yes | no | from the development version 9.0 (a syntax error in 8.5.4) | yes | yes |
 | `FILTER (WHERE ...)` | no | yes | no | no | no |
 | `FETCH FIRST ... WITH TIES` | no | yes | no | no | no |
 | `GROUPS` frames | no | no | parsed, rejected by the planner | no | no |
 | `ROLLUP`, `CUBE`, `GROUPING SETS` | `WITH ROLLUP` | `WITH ROLLUP` | `WITH ROLLUP`, `GROUPING()` | `WITH ROLLUP` | `WITH ROLLUP` |
 | `NULLS FIRST/LAST` | no | no | no | no | no |
+| `DECIMAL` stored by a temporary table (`tmp_store`) | rounded to its scale where a derived table, CTE or set operation is materialized | as MySQL | rounded only where `DISTINCT` or a set operation produce the rows (`tmp_dedup`) | as MySQL | as MySQL |
+| `LIKE`, `REGEXP` collation | of an operand with an explicit collation, else the session's (`like_coll`, `my_rx_coll`) | as MySQL | as MySQL | as MySQL | as MySQL |
+
+The rows of `INTERSECT ALL`, `FULL JOIN` and `LATERAL` for TiDB, and the last two rows, follow pull requests #84 to
+#87 (December 2026), from runs on TiDB 8.5.4 and the development version, MySQL 8.4.13 and MariaDB 13.
 
 Not covered for these systems: the Oracle mode of MariaDB (`sql_mode=ORACLE`), the functions which exist in
 only one of them (the tables are those of MySQL), TiDB's new-collation framework beyond `utf8mb4_bin`,
@@ -179,7 +184,9 @@ with the new collation framework (modelled), `utf8mb4_general_ci` and `utf8mb4_u
 `gbk_*` excluded (character set). `tidb_*` variables which change results: none for `SELECT` besides `sql_mode`;
 `tidb_enable_*`, `tidb_opt_*` change plans only. `AS OF TIMESTAMP` (stale read) excluded: the history of the database is
 not in the model. `FULL OUTER JOIN`, `INTERSECT/EXCEPT [ALL]`, recursive CTEs, windows, `ROLLUP` + `GROUPING`, JSON and
-RE2 regular expressions are modelled. `TABLESAMPLE` excluded (random).
+RE2 regular expressions are modelled. Since pull request #84 `INTERSECT ALL`, `EXCEPT ALL` and `FULL OUTER JOIN` are
+not accepted (`tidb_supports`): the parser has them, the planner of 8.5.4 refuses them; and since #87 the
+temporary tables follow `tmp_dedup`. `TABLESAMPLE` excluded (random).
 
 ### Percona Server (4.5)
 

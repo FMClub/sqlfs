@@ -60,7 +60,7 @@ in the manuals of MySQL, MariaDB and Oracle.
 - Other flags are errors.
 
 **Case sensitivity by default:**
-- MySQL family: case-insensitive under a case-insensitive collation (the session collation, TODO 1.3), and case-sensitive under a binary one.
+- MySQL family: case-insensitive under a case-insensitive collation, and case-sensitive under a binary one. The collation is the explicit collation of an operand when one has it (a string of a column in `utf8mb4_0900_bin`, PR #86, `my_rx_coll`), and otherwise the session collation (TODO 1.3).
 - PostgreSQL and Oracle: case-sensitive.
 
 ## Known differences and limits
