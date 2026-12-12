@@ -14,7 +14,8 @@ engines' manuals).
 - The argument conversions are the dialect's: MySQL and SQLite convert numbers to their text (a SQLite
   `REAL` with `%!.15g`); Oracle mode reads `''` as NULL and returns NULL for an empty result.
 - Comparisons inside `FIELD`, `FIND_IN_SET`, `STRCMP` and `LIKE` of the MySQL family use the session
-  collation (TODO 1.3).
+  collation (TODO 1.3). Since PR #86, `LIKE` (and `REGEXP`) take the explicit collation of an operand
+  that has one, such as a string of a column in `utf8mb4_0900_bin` (`like_coll`).
 
 ## Table
 

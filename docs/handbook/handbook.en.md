@@ -13,6 +13,12 @@ It describes the branch `feature/pipeline-dev` at commit `9773c5f` (November 202
 it quotes come from files of the repository, each named where it is used. Section 15 lists what is in progress and
 what will change next.
 
+Since then the handbook has been brought up to commit `c04207c` (December 2026, the merge of pull request #87): the
+code of `dd19df3`, which SQLMRLab locks at its `bed56dd`. The additions are the rounding of `DECIMAL` values by
+window functions and by materialized derived tables, common table expressions and set operations (pull requests
+#83 and #85), TiDB 8.5's constructs and its temporary tables by shape (#84 and #87), and the collation of `LIKE` and
+`REGEXP` in the MySQL family (#86); each is described in the section it belongs to, and section 15 lists them.
+
 ## Contents
 
 1. [What the library is](#1-what-the-library-is)
@@ -234,6 +240,7 @@ checked by [check_hygiene.py](../../tools/check_hygiene.py).
 | `unify_column` | the values of a column of a set operation, in the type of the column (MySQL `DECIMAL` scales) |
 | `window_arg`, `window_result` | an argument and a result of a window function as the dialect keeps them for the windowing (the MySQL family rounds a `DECIMAL` argument to its scale, MySQL also the result) |
 | `tmp_store`, `merge_subquery_items` | a value as a temporary table keeps it, and the rule which decides that a derived table or a common table expression is merged rather than materialized (`squery_merges`, `tmp_rows`: a materialized derived table, common table expression, recursive common table expression, or a set operation read as a scalar subquery rounds a `DECIMAL` to its scale in the MySQL family; [Test_Materialize.v](../../src/testing/Test_Materialize.v)) |
+| `tmp_dedup` | TiDB's rule for temporary tables (pull request #87): TiDB 8.5.4 has no temporary table for a derived table or a common table expression, and rounds a `DECIMAL` to its scale only where `DISTINCT`, `UNION`, `INTERSECT` or `EXCEPT` produce the rows a query reads (`squery_dedups`); a grouped block, a `HAVING`, a `LIMIT`, a window, a block without a table or a recursive common table expression keeps the value. `false` in every other dialect |
 | `table_fun` | the table functions (`generate_series`, `json_each`, `JSON_TABLE`, ...) |
 | `interp_fun`, `interp_pred`, `interp_agg` | the meaning of the function symbols, predicates and aggregates |
 
@@ -346,7 +353,17 @@ The evaluation is the mutual fixpoint `eval_sexpr`, `eval_scond`, `scond_raises`
   `nulls_smallest` and `NULLS FIRST/LAST`), then `offset_limit`, or `FETCH` with ties and percentages. A key may
   name an output column or any expression of the block.
 - **Windows** (`SQ_Window`, `eval_window`, `eval_wsem`): rows are partitioned, sorted, and each function is
-  evaluated on the frame of each row (`frame_rows`, `peer_groups`).
+  evaluated on the frame of each row (`frame_rows`, `peer_groups`). Since pull request #83 an argument and a result
+  of a window function go through `window_arg` and `window_result` (the MySQL family rounds a `DECIMAL` to its scale
+  there: `SUM(y / 3) OVER ()` of three rows -1 is -0.9999).
+- **Materialization** (pull requests #85 and #87): when a query read as a derived table, a common table expression
+  or a scalar set operation is not merged into the query that reads it (`squery_merges`: never for a set operation,
+  a window or a grouped select; with `merge_subquery_items`, a select list holding a subquery), its rows go through
+  `tmp_rows`, which applies `tmp_store` to every value (the MySQL family rounds a `DECIMAL` to its declared scale,
+  ties away from zero; the identity for PostgreSQL, SQLite and OceanBase). With `tmp_dedup` (TiDB) a query is read as
+  it is unless `squery_dedups` holds, a scalar subquery is stored when it does (`squery_scalar_stored`), and the
+  steps of a recursive common table expression keep their values. [Test_Materialize.v](../../src/testing/Test_Materialize.v)
+  records the probes run on MySQL 8.4, MariaDB and TiDB 8.5.4, and the shapes the model leaves out.
 - **`WITH`**: `SQ_With` evaluates the CTE once and binds it; `SQ_WithRec` iterates the recursive term on the
   working table (`rec_loop`), `UNION ALL` appending and `UNION` keeping the new rows only, for at most `rec_fuel`
   = 1000 steps; a recursion which has not reached a fixpoint by then gives a failed row.
@@ -426,7 +443,7 @@ the model by [gen_dialect_tables.py](../../tools/docs/gen_dialect_tables.py)). T
 [Dialects.v](../../src/data/dialects/Dialects.v) defines the record `vsem`, the value semantics of a dialect: its
 name, the tables of predicates, functions and aggregates by name (`vs_pred`, `vs_symb`, `vs_agg`), and the fields
 that become the fields of `dialect` (`vs_truth`, `vs_eq3`, `vs_order`, `vs_canon`, `vs_nulls_smallest`,
-`vs_supports`, `vs_scalar_first`, `vs_pred_error`, `vs_const`, `vs_truth_error`, `vs_cmp_coerce`, `vs_unify`, `vs_window_arg`, `vs_window_result`, `vs_tmp_store`, `vs_merge_subquery_items`,
+`vs_supports`, `vs_scalar_first`, `vs_pred_error`, `vs_const`, `vs_truth_error`, `vs_cmp_coerce`, `vs_unify`, `vs_window_arg`, `vs_window_result`, `vs_tmp_store`, `vs_merge_subquery_items`, `vs_tmp_dedup`,
 `vs_table_fun`, `vs_of_rat`) and `vs_client`, how the client prints a value (`Cell_Value`, `Cell_Number`,
 `Cell_Text`).
 
@@ -479,6 +496,16 @@ which selects the regular-expression library and a few engine-specific rules). `
 is how the harness follows a script's `SET sql_mode = ...`. `ONLY_FULL_GROUP_BY` decides `F_Bare_Column` and
 `F_Order_Not_Selected`.
 
+Since pull request #86, `LIKE` and `REGEXP` in the MySQL family take the explicit collation of either operand that
+has one (`like_coll`, and `my_rx_coll`, the regular-expression environment of a collation; `my_rx` is that of the
+session's collation), as the comparisons already did: `'ABC'` of a column in `utf8mb4_0900_bin` does not match
+`LIKE 'a%'` on MySQL 8.4 or MariaDB. `like_escape` and `ilike` still use the session's collation.
+
+**TiDB** (pull requests #84 and #87): `tidb_supports` no longer accepts `INTERSECT ALL`, `EXCEPT ALL` or `FULL OUTER
+JOIN`, which TiDB's parser has but its planner refuses (error 1105; `FULL OUTER JOIN` is a syntax error in 8.5.4 and
+error 1235 in the development version 9.0.0-beta.2.pre), and `LATERAL` comes from the development version (a syntax
+error in 8.5.4; `TiDB8_5` of `Versions.v` leaves it out). TiDB's `tmp_store` is MySQL's, with `tmp_dedup` set.
+
 **What differs** (from [DIALECTS.md](../DIALECTS.md)): the default place of NULLs, `NULLS FIRST/LAST`, the
 collation of strings (byte-wise, case-insensitive with or without padding), `FULL JOIN`, `LATERAL`, `INTERSECT ALL`,
 `GROUPS` frames, `FILTER`, conditions as values, string-number comparison, integer division and division by zero,
@@ -490,7 +517,7 @@ and grouping sets. The full table per construct is in [DIALECT_TABLES.md](../DIA
 
 | File | Content |
 |---|---|
-| [Versions.v](../../src/data/dialects/Versions.v) | the release which introduced each construct per family (`introduced`), `at_version d fam v` (a dialect restricted to a release), named versions (`MySQL57`, `MySQL80`, `MySQL84`, `PostgreSQL12`, `PostgreSQL17`, `SQLite3_24`, `SQLite3_45`, `MariaDB10_4`, `MariaDB10_6`, `TiDB4`) |
+| [Versions.v](../../src/data/dialects/Versions.v) | the release which introduced each construct per family (`introduced`), `at_version d fam v` (a dialect restricted to a release), named versions (`MySQL57`, `MySQL80`, `MySQL84`, `PostgreSQL12`, `PostgreSQL17`, `SQLite3_24`, `SQLite3_45`, `MariaDB10_4`, `MariaDB10_6`, `TiDB4`, and since pull request #84 `TiDB8_5`) |
 | [Refinement.v](../../src/data/dialects/Refinement.v) | refinement between dialects (section 9.3) |
 | [Renaming.v](../../src/data/dialects/Renaming.v) | `eval_rename` instantiated for every dialect |
 | [Typing.v](../../src/data/dialects/Typing.v), [TypeOf.v](../../src/data/dialects/TypeOf.v) | static types (section 6.8) |
@@ -608,6 +635,7 @@ every day number (negative years included), and the dates produced are valid.
 | `Test_Decimal.v`, `Test_Float.v`, `Test_Integer.v`, `Test_String.v`, `Test_Collation.v`, `Test_Date.v`, `Test_DateTime.v`, `Test_Json.v`, `Test_JsonFuns.v`, `Test_Regex.v`, `Test_Math.v`, `Test_NumFormat.v`, ... | the value-level models, behaviour by behaviour |
 | `Test_Grouping.v`, `Test_Recursive.v`, `Test_Range.v`, `Test_Window2.v`, `Test_Joins.v`, `Test_SetOps.v`, `Test_Subqueries.v`, `Test_Fetch.v`, `Test_TableFuns.v`, `Test_Rows.v`, `Test_OracleForms.v` | the constructs |
 | `Test_Relate.v`, `Test_Rename.v`, `Test_Refinement.v`, `Test_Versions.v`, `Test_Typing.v`, `Test_TypeOf.v` | instances and counterexamples of the theorems |
+| [Test_Materialize.v](../../src/testing/Test_Materialize.v) (since pull request #85; the 49th `Test_*.v` file) | the rounding of the values of materialized derived tables, common table expressions and set operations, as probed on MySQL 8.4 and MariaDB (`materialize_mysql`, `materialize_mariadb`) and TiDB 8.5.4 (`materialize_tidb`) |
 | [slt/](../../src/testing/slt/) | 150 queries of `test/evidence` and of six scripts of `random/expr` of sqllogictest per dialect (SQLite, PostgreSQL, MySQL, OceanBaseMySQL), with the results recorded by the engines |
 
 [SpecRunner.v](../../src/testing/SpecRunner.v) and [SltRunner.v](../../src/testing/SltRunner.v) are the runners of
@@ -796,6 +824,29 @@ I5); I7 of `OPEN_ISSUES.md` says a recursion beyond `rec_fuel` returns the rows 
   collations; numbers of 131072 digits; data-modifying statements, which only the replay of the harness applies.
 
 ## 15. State and what changes next
+
+**State at `c04207c`** (December 2026; the code of `dd19df3`). Merged into `feature/pipeline-dev` since `9773c5f`:
+
+- #83: `window_arg` and `window_result`: the MySQL family rounds the `DECIMAL` arguments and results of window
+  functions to their scale (`AVG(y) OVER ()` of -1, 0, 0 is -0.3333 in MySQL and -0.333333333 in MariaDB); the
+  dialect records of the tests get the fields.
+- #84: TiDB 8.5 without `INTERSECT ALL`, `EXCEPT ALL` and `FULL OUTER JOIN`, and `LATERAL` only from the development
+  version; `TiDB8_5`; `DIALECT_TABLES.md` follows.
+- #85: `tmp_store` and `merge_subquery_items`: a materialized derived table, common table expression or set
+  operation rounds a `DECIMAL` to its scale in the MySQL family (section 6.7); `Test_Materialize.v`.
+- #86: `LIKE` and `REGEXP` take the collation of an operand that has one (section 8.3).
+- #87: `tmp_dedup`: TiDB's temporary tables by their shape (section 6.2).
+
+Each of them was asked for by SQLMRLab. **SQLMRLab's use** (at SQLMRLab `bed56dd`, which locks `dd19df3`): besides
+what is said below, its agreement with `SqlFull.v` covers `LIKE` and `REGEXP` (it proves that `Regex.m` and
+`Regex.search` agree with its own matcher on the patterns of its texts, `RxMatch.v`) and decimals at the query level,
+it proves its pair rules on `eval_squery` (windows over a whole partition, `ANY_VALUE`, grouped correlated subqueries,
+`ORDER BY ... LIMIT`), and it builds world classes from the records of TiDB (with the agreement, under a premise on
+the shape of derived tables that follows `tmp_dedup`) and of SQLite (shown empty). A change to the fields above, to
+`squery_merges`, or to the records `MySQL84`, `MariaDB`, `TiDB` and `SQLite` would have to be followed by those
+proofs in SQLMRLab. The next items below are unchanged.
+
+The paragraphs below describe the state at `9773c5f`, as they were written.
 
 **State at this commit** (`9773c5f`, the documentation merged by pull requests #80 and #81 over the code of
 `79e0829`): the last merged work on the code is PR 76 (TODO phase 9: the session changes followed by the harness,
