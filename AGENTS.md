@@ -22,9 +22,12 @@ closed by hand if it was superseded. Check first that the branch has no commit
 the target branch lacks. Fork a new branch from the latest
 `feature/pipeline-dev` for the next pull request.
 
-# Remote CI
+# CI
 
-Every commit published to any of the three repositories must pass that
-repository's remote CI (GitHub Actions). Merge a pull request only after all of
-its checks are green; when a check fails, find the cause and fix it before the
-merge. Never skip, disable or weaken a check to make it pass.
+Remote CI (GitHub Actions) is no longer used for the three repositories (the
+owner's rule of 2026-12-12): do not wait for it, and do not try to make it run.
+Before a pull request is merged, run the steps of the repository's CI workflows
+locally (in `.github/workflows/`; the build, the exports, the tests and the
+checks they run), and merge only when every one of them passes; when one fails,
+find the cause and fix it before the merge. Never skip, disable or weaken a
+check to make it pass. Say in the pull request which steps ran and their result.
