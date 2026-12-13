@@ -18,6 +18,7 @@ code of `dd19df3`, which SQLMRLab locks at its `bed56dd`. The additions are the 
 window functions and by materialized derived tables, common table expressions and set operations (pull requests
 #83 and #85), TiDB 8.5's constructs and its temporary tables by shape (#84 and #87), and the collation of `LIKE` and
 `REGEXP` in the MySQL family (#86); each is described in the section it belongs to, and section 15 lists them.
+SQLMRLab's version v1.0.0 (2026-12-12) locks this library at `dd19df3`; section 15 says what that means here.
 
 ## Contents
 
@@ -824,6 +825,15 @@ I5); I7 of `OPEN_ISSUES.md` says a recursion beyond `rec_fuel` returns the rows 
   collations; numbers of 131072 digits; data-modifying statements, which only the replay of the harness applies.
 
 ## 15. State and what changes next
+
+**Version v1.0.0** (2026-12-12). SQLMRLab froze its syntax boundary and ran its experiments again from the frozen
+state. The version names SQLMRLab `d7869a1`, ValScope `a3c334d` and this library at `dd19df3` (the code that
+`c04207c` merged); the tag `v1.0.0` marks that commit here, made by SQLMRLab's `ops/experiments/tag-freeze.sh`,
+which tags the three repositories at once. Nothing in this library changed for it. In that run (SQLMRLab's
+`ops/results/20261212-1633-run-all`; its `doc/experiments-2026-12.md`, "The frozen run of 2026-12-12") the rows that
+`eval_squery` gives through SQLMRLab's evaluator agreed with the rows of every compared statement: 4,872 statements
+of phase B of E2 on MySQL 8.4.13, MariaDB 13.0.2 and TiDB 8.5.8, with 0 differences (61 over the bound of 2 s). The
+records `MySQL84`, `MariaDB` and `TiDB8_5` are those of this commit. Later work goes on `feature/pipeline-dev`.
 
 **State at `c04207c`** (December 2026; the code of `dd19df3`). Merged into `feature/pipeline-dev` since `9773c5f`:
 
