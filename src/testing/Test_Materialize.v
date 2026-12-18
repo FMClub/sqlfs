@@ -7,7 +7,8 @@
 (**                                                                                 *)
 (************************************************************************************)
 
-(** The cases were run on MySQL 8.4.13 and MariaDB 13.1.2 with the tables [t(y INT)] holding [-1], [0],
+(** The cases were run on MySQL 8.4.13 and MariaDB 13.1.2, and again on MariaDB 12.0.2 with the same results
+    ([tools/spec/dialect_probes/mariadb-12.0.2/materialize_results.txt]), with the tables [t(y INT)] holding [-1], [0],
     [0] and [u(x INT)] holding [1], [2], [-1], [3]; the expected texts are those of both servers unless
     a case says otherwise. A [DECIMAL] holds more digits than its scale ([y / 3] has scale 4 and the
     9 digits [-0.333333333], [AVG(y)] too); a derived table or a common table expression which is

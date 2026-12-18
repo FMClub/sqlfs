@@ -288,7 +288,7 @@ class P:
     def query_body(self):
         # INTERSECT binds tighter than UNION and EXCEPT in PostgreSQL and MySQL (8.0.31); SQLite and
         # Oracle give them the same precedence, from left to right, and so does PolarDB-X (SELECT 1 UNION SELECT 1
-        # INTERSECT SELECT 2 is empty: tools/spec/probes/polardbx/)
+        # INTERSECT SELECT 2 is empty: tools/spec/dialect_probes/polardbx-5.4.19/)
         tight = ENGINE in ('postgresql', 'mysql') and DIALECT != 'PolarDBX'
         q = self.intersect_term() if tight else self.select_or_paren()
         while self.kw('union', 'intersect', 'except', 'minus'):

@@ -29,7 +29,7 @@ Open Scope string_scope.
       (the host is not reachable from the cloud environment), so no behaviour rests on it;
     - [run]: the Docker image [polardbx/polardb-x:latest] (CN [5.6.29-PXC-5.4.19-SNAPSHOT], DN
       [8.0.32-X-Cluster-8.4.19]), the one the paper and the ValScope campaigns used, started on
-      2026-12-18; the queries and their outputs are recorded in [tools/spec/probes/polardbx/].
+      2026-12-18; the queries and their outputs are recorded in [tools/spec/dialect_probes/polardbx-5.4.19/].
 
     ** What the record models
 

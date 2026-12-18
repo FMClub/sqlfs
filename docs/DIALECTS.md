@@ -88,7 +88,7 @@ section). `planned` means that it is not modelled yet.
 
 These five share the value semantics of `MySQL.v` (`mysql_vs`, parameterised by the padding and the
 case sensitivity of the collation, and by the constructs supported). The differences which the
-formal model captures, from the source of MariaDB and TiDB (`MariaDB/server` at `39281811`,
+formal model captures, from the source of MariaDB and TiDB (`MariaDB/server` at the tag `mariadb-12.0.2`,
 `pingcap/tidb` at `e35413c`, November 2026), from the documentation of PolarDB and Percona, and for PolarDB-X from
 the source of its compute node (`polardb/polardbx-sql` at `polardbx-sql-5.4.19-20250822-17558320`) and runs on the
 server (next section):
@@ -100,7 +100,7 @@ server (next section):
 | `INTERSECT`, `EXCEPT` (with `ALL`) | yes (8.0.31) | yes | without `ALL` (the planner refuses `ALL`, error 1105) | yes | no (MySQL 8.0.18) | without `ALL`; `MINUS`; one precedence for the set operators, left to right |
 | `FULL JOIN` | no | no | no (parsed; a syntax error in 8.5.4, error 1235 in 9.0.0-beta.2.pre) | no | no | no (error 4500) |
 | `LATERAL` | yes | no | from the development version 9.0 (a syntax error in 8.5.4) | yes | yes | no (error 4501) |
-| `FILTER (WHERE ...)` | no | yes | no | no | no | parsed and ignored (wrong results): not modelled |
+| `FILTER (WHERE ...)` | no | no (from 13.2) | no | no | no | parsed and ignored (wrong results): not modelled |
 | `FETCH FIRST ... WITH TIES` | no | yes | no | no | no | no |
 | `GROUPS` frames | no | no | parsed, rejected by the planner | no | no | no |
 | `ROLLUP`, `CUBE`, `GROUPING SETS` | `WITH ROLLUP` | `WITH ROLLUP` | `WITH ROLLUP`, `GROUPING()` | `WITH ROLLUP` | `WITH ROLLUP` | all, and `GROUPING()` |
@@ -109,7 +109,9 @@ server (next section):
 | `LIKE`, `REGEXP` collation | of an operand with an explicit collation, else the session's (`like_coll`, `my_rx_coll`) | as MySQL | as MySQL | as MySQL | as MySQL | as MySQL on the data node; see below for the compute node |
 
 The rows of `INTERSECT ALL`, `FULL JOIN` and `LATERAL` for TiDB, and the last two rows, follow pull requests #84 to
-#87 (December 2026), from runs on TiDB 8.5.4 and the development version, MySQL 8.4.13 and MariaDB 13.
+#87 (December 2026), from runs on TiDB 8.5.4 and the development version, MySQL 8.4.13 and MariaDB 13. The MariaDB
+column is pinned to MariaDB 12.0.2, the release of the ValScope paper, by runs on the Docker image `mariadb:12.0.2`
+(`tools/spec/dialect_probes/mariadb-12.0.2/`, tests `Test_MariaDB12.v`).
 
 Not covered for these systems: the Oracle mode of MariaDB (`sql_mode=ORACLE`), the functions which exist in
 only one of them (the tables are those of MySQL), TiDB's new-collation framework beyond `utf8mb4_bin`,
@@ -172,9 +174,12 @@ Functions: `docs/closeouts/MySQL.md` (369 names; 9 not modelled yet). Constructs
 
 ### MariaDB (4.3)
 
-Functions: `docs/closeouts/MariaDB.md` (264 names; 30 not modelled yet). Differences from MySQL are in the table of
-"The MySQL family" above (`uca1400` collations, `FILTER`-free, `INTERSECT ALL` since 10.5, `WITH TIES` since 10.6,
-PCRE regular expressions). Excluded: the Oracle mode (`sql_mode=ORACLE`, its `*_oracle` functions), system-versioned
+The record is MariaDB 12.0.2 (`MariaDB12_0` in `Versions.v` is the record itself). Functions: `docs/closeouts/MariaDB.md`
+(277 names of the 12.0.2 source; 27 not modelled yet); `ANY_VALUE`, `REGEXP_LIKE` and the operators `->` and `->>`
+of MySQL are not accepted (12.0.2 has none of them). Differences from MySQL are in the table of "The MySQL family"
+above (`uca1400` collations, no `FILTER` before 13.2, `INTERSECT ALL` since 10.5, `WITH TIES` since 10.6, PCRE
+regular expressions; a `RANGE` frame with an offset needs a single sort key, one bounded by `CURRENT ROW` does not).
+Excluded: the Oracle mode (`sql_mode=ORACLE`, its `*_oracle` functions), system-versioned
 tables (`FOR SYSTEM_TIME`: the history of a table is not in the database of the model), sequences (`NEXTVAL`: state),
 dynamic columns (`COLUMN_*`: blobs). `ROWNUM()` is the `rownum_le` derived form; `MEDIAN` and `PERCENTILE_*` are the
 ordered-set aggregates (`Aggregates.v`).
@@ -213,7 +218,7 @@ its server reports the data node `8.0.32-X-Cluster`), not PolarDB for MySQL. Its
 node's semantics, MySQL 8.0.32) under PolarDB-X's session, with the constructs that its compute node accepts and the
 functions that its validator knows. Sources: the compute node's source (`polardb/polardbx-sql`, tag
 `polardbx-sql-5.4.19-20250822-17558320`, commit `b1019bbf`) and runs on the Docker image `polardbx/polardb-x:latest`
-(CN `5.6.29-PXC-5.4.19-SNAPSHOT`, DN `8.0.32-X-Cluster-8.4.19`), recorded in `tools/spec/probes/polardbx/`
+(CN `5.6.29-PXC-5.4.19-SNAPSHOT`, DN `8.0.32-X-Cluster-8.4.19`), recorded in `tools/spec/dialect_probes/polardbx-5.4.19/`
 (`run_probes.py` runs them again; `setup.sql` creates the table, `constructs.sql`, `functions.sql` and `plan.sql`
 hold the queries, each `.out` the server's text). The official manual (`doc.polardbx.com`) could not be archived:
 its host is not reachable from the development environment, so no row rests on it.
@@ -270,7 +275,7 @@ map and vector functions of 4.3). Constructs: as MySQL, with the differences of 
 `src/data/dialects/Versions.v` gives the release which introduced each construct (`introduced`), per family
 (PostgreSQL, MySQL, SQLite, MariaDB, TiDB), and `at_version d fam v` restricts a dialect to the constructs of
 version `v` (`at_version_sub`: a version never extends a dialect). Named versions: `MySQL57`, `MySQL80` (8.0.30),
-`MySQL84`, `PostgreSQL12`, `PostgreSQL17`, `SQLite3_24`, `SQLite3_45`, `MariaDB10_4`, `MariaDB10_6`, `TiDB4`, `TiDB8_5`.
+`MySQL84`, `PostgreSQL12`, `PostgreSQL17`, `SQLite3_24`, `SQLite3_45`, `MariaDB10_4`, `MariaDB10_6`, `MariaDB12_0`, `TiDB4`, `TiDB8_5`.
 Only the acceptance of constructs depends on the version; the values of functions are those of the latest
 version (a function added in a release is accepted by earlier ones). Tests: `src/testing/Test_Versions.v`.
 

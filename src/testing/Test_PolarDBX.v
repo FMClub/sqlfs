@@ -1,5 +1,5 @@
 (** Tests of the PolarDB-X dialect ([PolarDBX.v]). Each expected value is the one recorded on the server
-    ([tools/spec/probes/polardbx/], [polardbx/polardb-x], CN 5.4.19, DN 8.0.32, 2026-12-18). *)
+    ([tools/spec/dialect_probes/polardbx-5.4.19/], [polardbx/polardb-x], CN 5.4.19, DN 8.0.32, 2026-12-18). *)
 
 Require Import List String ZArith NArith.
 

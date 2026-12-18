@@ -1,0 +1,86 @@
+# 12.0.2-MariaDB-ubu2404 (sha256:607835cd628b78e2876f6a586d0ec37b296c47683b31ef750002d3d17d3d8f7a)
+s_version|12.0.2-MariaDB-ubu2404;
+s_sql_mode|STRICT_TRANS_TABLES,ERROR_FOR_DIVISION_BY_ZERO,NO_AUTO_CREATE_USER,NO_ENGINE_SUBSTITUTION;
+s_collation_server|utf8mb4_uca1400_ai_ci;
+s_collation_connection|utf8mb4_uca1400_ai_ci;
+s_div_prec|4;
+s_gc_max_len|1048576;
+c_right_join|1;
+c_full_join|ERROR 1064 (42000): You have an error in your SQL syntax
+c_full_outer_join|ERROR 1064 (42000): You have an error in your SQL syntax
+c_lateral|ERROR 1064 (42000): You have an error in your SQL syntax
+c_intersect|1;
+c_except|1;
+c_intersect_all|1;1;
+c_except_all|1;
+c_window|1;
+c_frame_groups|ERROR 1064 (42000): You have an error in your SQL syntax
+c_filter|ERROR 1064 (42000): You have an error in your SQL syntax
+c_nulls_last|ERROR 1064 (42000): You have an error in your SQL syntax
+c_any_all|1 0;
+c_with|1;
+c_recursive|3;
+c_grouping_sets|ERROR 1064 (42000): You have an error in your SQL syntax
+c_rollup_fn|ERROR 1305 (42000): FUNCTION rollup does not exist
+c_with_rollup|1 1;NULL 1;
+c_cube_fn|ERROR 1305 (42000): FUNCTION cube does not exist
+c_with_cube|ERROR 1235 (42000): This version of MariaDB doesn't yet support 'CUBE'
+c_bare_column|1 1;
+c_order_not_selected|1;
+c_fetch_ties|1;1;
+c_fetch_percent|ERROR 1064 (42000): You have an error in your SQL syntax
+c_row_in|1;
+c_frame_exclusion|ERROR 4022 (HY000): Frame exclusion is not supported yet
+c_ignore_nulls|ERROR 1064 (42000): You have an error in your SQL syntax
+c_from_last|ERROR 1064 (42000): You have an error in your SQL syntax
+c_rec_aggregate|ERROR 4008 (HY000): Restrictions imposed on recursive definitions are violated for table '
+c_group_aggregate|ERROR 1111 (HY000): Invalid use of group function
+c_frame_bounds|ERROR 4014 (HY000): Unacceptable combination of window frame bound specifications
+c_ntile_zero|ERROR 4024 (HY000): Argument of NTILE must be greater than 0
+c_no_order_list|ERROR 4018 (HY000): No order list in window specification for 'rank'
+c_range_offset_keys|ERROR 4019 (HY000): RANGE-type frame requires ORDER BY clause with single sort key
+c_range_keys|1;
+c_range_keys_peers|1 1 1;1 2 3;1 2 3;2 1 4;
+c_range_no_order|2;2;
+c_values|1 2;
+c_values_row|ERROR 1064 (42000): You have an error in your SQL syntax
+c_table_stmt|ERROR 1064 (42000): You have an error in your SQL syntax
+c_json_arrow|ERROR 1064 (42000): You have an error in your SQL syntax
+c_is_json|ERROR 1064 (42000): You have an error in your SQL syntax
+v_div|3.5000 NULL 0.3333;
+v_pipes|0;
+v_concat_null|NULL;
+v_str2num|13;
+v_case_eq|1 1;
+v_accent|1 1;
+v_nopad|0;
+v_round_scale|0.33333333300000000000000000000000000000 0.33333333300000000000000000000000000000 0.33333333300000000000000000000000000000;
+v_round_neg|100 0;
+v_lpad_empty|NULL NULL;
+v_lpad_2arg|[  ab] [ab  ];
+v_regexp_replace|Bond, James;
+v_regexp_substr|12;
+v_regexp_ci|1 0;
+v_regexp_instr_4arg|ERROR 1582 (42000): Incorrect parameter count in the call to native function 'regexp_instr
+v_variance_dec|0.25000 0.50000 0.50000;
+v_variance_int|0.2500;
+v_median|1.5000000000;1.5000000000;
+v_percent_rank|0.0000000000 0.3333333333;0.5000000000 0.6666666667;1.0000000000 1.0000000000;
+v_window_tmp|-0.3333;-0.3333;-0.3333;
+v_derived_tmp|-33330000.0000;
+v_setop_tmp|0.3333;2.0000;
+v_group_concat|1,2;
+v_json_depth|4;
+v_bigint_lit|9223372036854775807 18446744073709551615 18446744073709551616;
+v_int_overflow|ERROR 1690 (22003): BIGINT value is out of range in '9223372036854775807 + 1'
+v_double_text|1e15 0.3;
+v_nulls_order|NULL;1;
+v_div_scale|0.33333;
+v_rx_bad_bound|ERROR 1139 (42000): Regex error 'numbers out of order in {} quantifier at offset 7'
+v_window_held|-33333333.3000;-33333333.3000;-33333333.3000;
+f_any_value|ERROR 1305 (42000): FUNCTION any_value does not exist
+f_regexp_like|ERROR 1305 (42000): FUNCTION regexp_like does not exist
+f_months_between|ERROR 1305 (42000): FUNCTION months_between does not exist
+f_to_number|ERROR 1305 (42000): FUNCTION to_number does not exist
+f_trunc|ERROR 1305 (42000): FUNCTION trunc does not exist
+f_inet|16909060 1.2.3.4 1;
