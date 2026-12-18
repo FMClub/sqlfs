@@ -22,6 +22,28 @@ import json
 # Lexer
 # ----------------------------------------------------------------------------------------
 
+# MINUS, a synonym of EXCEPT, only in the dialects whose server accepts it: OceanBase (both modes: the grammar of
+# the MySQL mode, the documentation of the Oracle mode; src/data/dialects/OceanBase.v) and PolarDB-X (CN 5.4.19,
+# src/data/dialects/PolarDBX.v). Elsewhere MINUS is an ordinary identifier, as in the server: SELECT 1 MINUS
+# SELECT 2 is error 1064 near 'SELECT 2' on MySQL 8.4.13, 8.0.43 and Percona 8.0.43-34
+# (tools/spec/probes/percona-8.0.43/out-*.txt, label minus), MariaDB 13.0.2 (outside sql_mode=ORACLE, which the
+# translator does not follow: SET sql_mode='ORACLE' stops the script) and TiDB v8.5.8 (probes of 2026-12-18),
+# and SELECT 1 MINUS is the column 1 named minus; the MySQL 8.4 Reference Manual (15.2.14, "Set Operations with
+# UNION, INTERSECT, and EXCEPT"): "Some database systems, such as Oracle, use MINUS for the name of this operator.
+# This is not supported in MySQL." PostgreSQL and SQLite have no MINUS either. Before 2026-12-18 the translator
+# read MINUS as EXCEPT in every dialect.
+MINUS_DIALECTS = ('OceanBaseMySQL', 'OceanBaseOracle', 'PolarDBX')
+
+
+def minus_setop():
+    return DIALECT in MINUS_DIALECTS
+
+
+def set_ops():
+    """the words which start a set operator in the current dialect"""
+    return ('union', 'intersect', 'except', 'minus') if minus_setop() else ('union', 'intersect', 'except')
+
+
 KEYWORDS = set("""select from where group by having order limit offset distinct all as and or not xor is
 null true false unknown in like between case when then else end union intersect except minus join inner
 left right full outer cross on using natural asc desc div mod cast signed unsigned char decimal binary
@@ -119,7 +141,7 @@ def tokenize(s):
             if m is None:
                 raise Skip('non-ASCII identifier')
             w = m.group(0)
-            toks.append(('kw' if w.lower() in KEYWORDS else 'id', w))
+            toks.append(('kw' if w.lower() in KEYWORDS and (w.lower() != 'minus' or minus_setop()) else 'id', w))
             i += len(w)
         elif s.startswith(('<=>', ), i):
             toks.append(('op', '<=>'))
@@ -291,7 +313,7 @@ class P:
         # INTERSECT SELECT 2 is empty: tools/spec/dialect_probes/polardbx-5.4.19/)
         tight = ENGINE in ('postgresql', 'mysql') and DIALECT != 'PolarDBX'
         q = self.intersect_term() if tight else self.select_or_paren()
-        while self.kw('union', 'intersect', 'except', 'minus'):
+        while self.kw(*set_ops()):
             op = self.peek()[1].lower()
             self.i += 1
             allq = self.eat_kw('all')
@@ -397,7 +419,7 @@ class P:
                 alias = None
                 if self.eat_kw('as'):
                     alias = self.ident()
-                elif self.peek()[0] == 'id' and not self.kw('from', 'where', 'group', 'order', 'limit', 'having', 'union', 'intersect', 'except', 'minus'):
+                elif self.peek()[0] == 'id' and not self.kw('from', 'where', 'group', 'order', 'limit', 'having', *set_ops()):
                     alias = self.ident()
                 elif self.peek()[0] == 'str':
                     raise Skip('string alias')
@@ -719,8 +741,8 @@ class P:
                 inner = self.from_clause()
                 self.need_op(')')
                 if self.peek()[0] == 'id' and not self.kw('join', 'inner', 'left', 'right', 'full', 'cross', 'natural',
-                                                         'on', 'where', 'group', 'order', 'limit', 'having', 'union',
-                                                         'intersect', 'except', 'minus', 'using') or self.kw('as'):
+                                                         'on', 'where', 'group', 'order', 'limit', 'having',
+                                                         'using', *set_ops()) or self.kw('as'):
                     raise Skip('parenthesised join with an alias')
                 return inner
             q = self.query()
@@ -810,7 +832,7 @@ class P:
         alias = name
         if self.eat_kw('as'):
             alias = self.ident()
-        elif self.peek()[0] == 'id' and not self.kw('join', 'inner', 'left', 'right', 'full', 'cross', 'natural', 'on', 'where', 'group', 'order', 'limit', 'having', 'union', 'intersect', 'except', 'minus', 'using', 'use', 'force', 'ignore', 'partition', 'straight_join'):
+        elif self.peek()[0] == 'id' and not self.kw('join', 'inner', 'left', 'right', 'full', 'cross', 'natural', 'on', 'where', 'group', 'order', 'limit', 'having', 'using', 'use', 'force', 'ignore', 'partition', 'straight_join', *set_ops()):
             alias = self.ident()
         # MySQL index hints (USE | FORCE | IGNORE {INDEX | KEY} [FOR ...] (names)) do not change the rows
         while ENGINE == 'mysql' and self.kw('use', 'force', 'ignore') and \

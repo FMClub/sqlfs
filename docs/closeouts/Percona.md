@@ -46,15 +46,24 @@ records accept (`mysql80_43_supports`, `percona80_43_supports`).
 ## Conformance of the model on the recorded outputs
 
 `record_result.sh` writes the probes and the outputs of Percona 8.0.43-34 as a result file; `sql2coq.py --dialect
-Percona` translates 57 of its 71 queries, and the model differs on 6 ([model-check.txt](../../tools/spec/probes/percona-8.0.43/model-check.txt)):
+Percona` translates 56 of its 71 queries, and the model differs on 4 ([model-check.txt](../../tools/spec/probes/percona-8.0.43/model-check.txt)):
 
 | Query | Server | Model | Cause |
 |---|---|---|---|
 | `SELECT * FROM PERCONA_SEQUENCE_TABLE((SELECT 2)) AS s` | error 1210 | rows 0, 1 | the rejection of a subquery argument is syntactic (`do_init_args`); not modelled |
 | `SELECT 1 AS percona_sequence_table`, `SELECT 1 AS clustering` | error 1064 | `1` | reserved words: lexical |
-| `SELECT 1 MINUS SELECT 2` | error 1064 | `[1]` | the translator reads `MINUS` as `EXCEPT` for every dialect; the same for MySQL |
-| `SELECT any_value(b), count(*) FROM t GROUP BY a` | the values | NULL | `ANY_VALUE` of a grouped query in the model; the same for MySQL |
-| `SELECT CAST('3.7' AS SIGNED)` | `3` | `4` | the model's `cast_int` rounds a string; MySQL 8.0.43 and 8.4.7 take its integer prefix (warning 1292); the same for MySQL |
+| `SELECT any_value(b), count(*) FROM t GROUP BY a ORDER BY a` | `z,1 / x,1 / y,2` | `z,1 / x,1 / Y,2` | which value of the group `ANY_VALUE` takes is unspecified (MySQL 8.4 Reference Manual 14.23, 14.19.3): the server takes the row it reads first (`y`, inserted before `Y`), the model the first row of the group in its own order of the table, a bag that keeps no insertion order. Both are values of the group |
 
-The last three are differences of the MySQL record, found by these probes on MySQL 8.0.43 and 8.4.7 too; they are
-open issues of `MySQL.v`, not of Percona.
+These probes also found three differences of the MySQL record (on MySQL 8.0.43 and 8.4.7 too), fixed on
+2026-12-18 (and checked again on MySQL 8.4.13, MariaDB 13.0.2 and TiDB v8.5.8):
+
+- `SELECT 1 MINUS SELECT 2` is error 1064 on the server; the translator read `MINUS` as `EXCEPT` in every dialect
+  and the model gave `[1]`. `sql2coq.py` now reads `MINUS` as a set operator only for OceanBase and PolarDB-X
+  (`MINUS_DIALECTS`); elsewhere it is an identifier, as on the server, and the query is not translated (a syntax
+  error, "trailing").
+- `SELECT any_value(b), count(*) FROM t GROUP BY a` gave NULL for every group: the record had no aggregate
+  `any_value`. It now has one, the value of the first row of the group (`my_aggregate_table`, `MySQL.v`; not in
+  MariaDB, which has no `ANY_VALUE`). The remaining difference is the row taken, above.
+- `SELECT CAST('3.7' AS SIGNED)` gave `4` before `my_z_arg` read the integer prefix of a string (PR #94); the
+  cast now also clamps an out-of-range prefix as the server does (`my_str_int`: `CAST('99999999999999999999' AS
+  SIGNED)` is -1) and skips tabs. `testing/Test_CastAnyValue.v` has the server values.

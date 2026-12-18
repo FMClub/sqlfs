@@ -490,6 +490,40 @@ Definition my_composite_interval (ps : list (Z * Z * Z)) (t : string) : option (
                                       ((a + pa * g)%Z, (b + pb * g)%Z, (c + pc * g)%Z)) (combine ps' gs) (0, 0, 0)%Z in
        Some (if neg then (- a, - b, - c)%Z else (a, b, c)).
 
+(** [CAST (s AS SIGNED)] and [CAST (s AS UNSIGNED)] of a string [s]: the integer which [s] starts with, read
+    as [my_strtoll10] reads it ([Item_func_signed::val_int] of a string argument, [longlong_from_string_with_check]):
+    blanks (spaces and tabs), a sign, then digits; the reading stops at the first other character, so that a
+    fraction and an exponent are cut off, not rounded ("Truncated incorrect INTEGER value: '3.7'"). A number
+    beyond the range is clamped: to [2^64 - 1] when positive, to [-2^63] when negative. This differs from a
+    number cast to an integer, which is rounded ([CAST (3.7 AS SIGNED)] is 4), and from a string used as a
+    number, which is read as a double (['3.7' + 0] is 3.7). Evidence (probes of 2026-12-18 on MySQL 8.4.13,
+    MariaDB 13.0.2 and TiDB v8.5.8, the same values on the three, and FMClub/sqlfs
+    [tools/spec/probes/percona-8.0.43/out-my84.txt], label [cast_int], also on MySQL 8.0.43 and Percona 8.0.43):
+    [SELECT CAST('3.7' AS SIGNED), CAST('-3.7' AS SIGNED), CAST('3.7' AS UNSIGNED), CAST(3.7 AS SIGNED),
+    CONVERT('3.7', SIGNED), CAST('1e2' AS SIGNED), CAST('-0.5' AS SIGNED), CAST(' 3.9x' AS SIGNED),
+    CAST('-3.7' AS UNSIGNED)] is [3, -3, 3, 4, 3, 1, 0, 3, 18446744073709551613];
+    [CAST('99999999999999999999' AS SIGNED)] is -1, [CAST('-99999999999999999999' AS SIGNED)] is
+    -9223372036854775808, [CAST('-99999999999999999999' AS UNSIGNED)] is 9223372036854775808,
+    [CAST('9223372036854775808' AS SIGNED)] is -9223372036854775808, [CAST('\t5' AS SIGNED)] is 5,
+    [CAST('- 3' AS SIGNED)] is 0. Manual: MySQL 8.4 Reference Manual 14.10 "Cast Functions and Operators"
+    and 14.3 "Type Conversion in Expression Evaluation". The prefix of other integer arguments
+    ([my_z_arg], [my_int_prefix]) is not clamped. Not modelled: MariaDB and TiDB also skip a newline
+    and a carriage return before the number ([CAST('\n5' AS SIGNED)] is 5 there, 0 on MySQL 8.4). *)
+Definition my_str_int (s : string) : Z :=
+  let fix skip (s : string) : string :=
+      match s with
+      | String c r => if Ascii.eqb c " "%char || Ascii.eqb c (Ascii.ascii_of_nat 9) then skip r else s
+      | EmptyString => s
+      end in
+  let s := skip s in
+  let '(neg, s) := match s with
+                   | String "-"%char r => (true, r)
+                   | String "+"%char r => (false, r)
+                   | _ => (false, s)
+                   end in
+  let '(v, _, _) := digits_aux s 0%Z 0%nat in
+  if neg then Z.max (Z.opp v) (- 9223372036854775808)%Z else Z.min v 18446744073709551615%Z.
+
 Definition my_symbol_table_raw : list (string * (list value -> value)) :=
   let conv := lenient in
   let with_interval (sign : Z) (f : list value -> value) (l : list value) :=
@@ -678,6 +712,11 @@ Definition my_symbol_table_raw : list (string * (list value -> value)) :=
      [CAST (CAST (1 - 2 AS UNSIGNED) AS SIGNED)]) *)
   :: ("cast_int", fun l => match l with
                            | Value_I (Some (z, 1%nat)) :: nil =>
+                             Value_Z (Some (if (9223372036854775808 <=? z)%Z then (z - 18446744073709551616)%Z else z))
+                           (* a string: its integer prefix, not rounded ([my_str_int]); a value of [2^63] or more
+                              wraps as an unsigned does *)
+                           | (Value_string (Some s) | Value_C (Some (s, _))) :: nil =>
+                             let z := my_str_int s in
                              Value_Z (Some (if (9223372036854775808 <=? z)%Z then (z - 18446744073709551616)%Z else z))
                            (* a temporal value is its number ([YYYYMMDDhhmmss], [hhmmss]), rounded *)
                            | (Value_T (Some _) as v) :: nil =>
@@ -996,6 +1035,9 @@ Definition my_symbol_table_raw : list (string * (list value -> value)) :=
                           | _ => Value_string None end)
   (* [CAST(x AS UNSIGNED)]: the value modulo 2^64 ([Item_func_unsigned]) *)
   :: ("cast_unsigned", fun l => match l with 
+                                (* a string: its integer prefix, not rounded ([my_str_int]), modulo 2^64 *)
+                                | (Value_string (Some s) | Value_C (Some (s, _))) :: nil =>
+                                  Value_I (Some (Z.modulo (my_str_int s) 18446744073709551616, 1%nat))
                                 | v :: nil => match my_z_arg v with 
                                               | Some z => Value_I (Some (Z.modulo z 18446744073709551616, 1%nat)) 
                                               | None => Value_I None end
@@ -1077,7 +1119,23 @@ Definition my_aggregate_table : list (string * (list value -> value)) :=
   :: ("json_arrayagg", json_array_agg 0 my_json_of_value)
   :: ("json_objectagg", json_object_agg 0 is_null text_of my_json_of_value)
   :: ("count_distinct2", count_distinct2 is_null (fun a b => match my_compare_base a b with Some Eq => true | _ => false end))
-  :: nil.
+  (* [ANY_VALUE (x)] in a grouped query: a value of [x] in the group. MySQL 8.4 has it as a function
+     ([Item_func_any_value], the identity on its argument, which is the entry ["any_value"] of the functions
+     above); the queries which use it over a group are written with the aggregate [E_Agg "any_value"], whose
+     value is here the value of the first row of the group, and NULL on an empty group. The server's choice of
+     the row is unspecified ("the function return value and type are the same as the return value and type of
+     its argument, but the function result is not checked for the ONLY_FULL_GROUP_BY SQL mode"; for a
+     nonaggregated column "the server is free to choose any value from each group": MySQL 8.4 Reference Manual
+     14.23 "Miscellaneous Functions", [ANY_VALUE], and 14.19.3 "MySQL Handling of GROUP BY"); the first row is
+     one of the values the server may return, which keeps the theorems which use it honest. Evidence (probes
+     of 2026-12-18 on MySQL 8.4.13 and TiDB v8.5.8; FMClub/sqlfs [tools/spec/probes/percona-8.0.43/out-my84.txt],
+     label [bare_col_any_value], also on MySQL 8.0.43 and Percona 8.0.43):
+     [SELECT a, ANY_VALUE(b), COUNT( * ) FROM (SELECT 1 a, 'x' b UNION ALL SELECT 1, 'y' UNION ALL SELECT 2, NULL) t
+     GROUP BY a ORDER BY a] is [(1, 'x', 2), (2, NULL, 1)], and [SELECT ANY_VALUE(b), COUNT( * ) FROM (SELECT 1 a,
+     'x' b) t WHERE a > 5] is [(NULL, 0)]. MariaDB 13.0.2 has no [ANY_VALUE] (error 1305, "FUNCTION ANY_VALUE
+     does not exist"; [maria_absent]), so the aggregate is not in its record; PolarDB-X refuses it too
+     ([pdx_missing_functions]). *)
+  :: (if is_maria then nil else ("any_value", fun l => match l with v :: _ => v | nil => Value_Z None end) :: nil).
 
 (** The constructs of MySQL 8.0 (8.0.31 and later for [INTERSECT] and [EXCEPT]). *)
 (** The type of a column of a set operation ([Item_type_holder]): with a [DECIMAL] value and no double or

@@ -386,7 +386,9 @@ Targets: every function of the table is either modelled or has an explicit exclu
     (`SELECT 1 UNION SELECT 2.5` gives `1.0`, `2.5`); PostgreSQL and SQLite leave the values.
     `union_all_spec` now states its hypothesis that the dialect leaves the values.
   - The column names of a set operation are those of the first operand (translator).
-  - `MINUS` is `EXCEPT` (`Diff`).
+  - `MINUS` is `EXCEPT` (`Diff`), in the dialects whose server accepts it: OceanBase (both modes) and PolarDB-X
+    (`MINUS_DIALECTS` of `tools/spec/sql2coq.py`, since 2026-12-18; MySQL, Percona, MariaDB outside
+    `sql_mode=ORACLE` and TiDB reject it with error 1064, and read `MINUS` as an identifier).
   - The multiplicities of `EXCEPT ALL`/`INTERSECT ALL` are tested (`max(m - n, 0)` and `min(m, n)`).
   - NULLs are not distinct from each other in set operations, and equality follows the dialect's collation.
   - `CORRESPONDING` is in none of the engines and is excluded.
