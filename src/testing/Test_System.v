@@ -43,7 +43,7 @@ Example sys_my_version : text MySQL (fn "version" []) = "8.0.36".
 Proof. check. Qed.
 Example sys_maria_version : text MariaDB (fn "version" []) = "11.4.2-MariaDB".
 Proof. check. Qed.
-Example sys_tidb_version : text TiDB (fn "version" []) = "8.0.11-TiDB-v8.1.0".
+Example sys_tidb_version : text TiDB (fn "version" []) = "8.0.11-TiDB-v8.5.3".
 Proof. check. Qed.
 Example sys_my_user : text MySQL (fn "current_user" []) = "root@localhost".
 Proof. check. Qed.

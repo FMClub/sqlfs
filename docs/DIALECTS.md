@@ -89,15 +89,16 @@ section). `planned` means that it is not modelled yet.
 These four share the value semantics of `MySQL.v` (`mysql_vs`, parameterised by the padding and the
 case sensitivity of the collation, and by the constructs supported). The differences which the
 formal model captures, from the source of MariaDB and TiDB (`MariaDB/server` at `39281811`,
-`pingcap/tidb` at `e35413c`, November 2026) and from the documentation of PolarDB and Percona:
+November 2026; `pingcap/tidb` at the tag `v8.5.3`, checked on that server on 2026-12-18) and from the
+documentation of PolarDB and Percona:
 
 | | MySQL 8 | MariaDB | TiDB | Percona Server | PolarDB (MySQL edition, 8.0.2) |
 |---|---|---|---|---|---|
 | Default collation | `utf8mb4_0900_ai_ci`, NO PAD | `utf8mb4_uca1400_ai_ci`, PAD SPACE | `utf8mb4_bin`, PAD SPACE: case sensitive | as MySQL | as MySQL |
 | `ONLY_FULL_GROUP_BY` by default | yes | no | yes | yes | yes |
 | `INTERSECT`, `EXCEPT` (with `ALL`) | yes (8.0.31) | yes | without `ALL` (the planner refuses `ALL`, error 1105) | yes | no (MySQL 8.0.18) |
-| `FULL JOIN` | no | no | no (parsed; a syntax error in 8.5.4, error 1235 in 9.0.0-beta.2.pre) | no | no |
-| `LATERAL` | yes | no | from the development version 9.0 (a syntax error in 8.5.4) | yes | yes |
+| `FULL JOIN` | no | no | no (a syntax error in v8.5.3 and v8.5.4, error 1235 in 9.0.0-beta.2.pre) | no | no |
+| `LATERAL` | yes | no | from the development version 9.0 (a syntax error in v8.5.3 and v8.5.4) | yes | yes |
 | `FILTER (WHERE ...)` | no | yes | no | no | no |
 | `FETCH FIRST ... WITH TIES` | no | yes | no | no | no |
 | `GROUPS` frames | no | no | parsed, rejected by the planner | no | no |
@@ -107,7 +108,8 @@ formal model captures, from the source of MariaDB and TiDB (`MariaDB/server` at 
 | `LIKE`, `REGEXP` collation | of an operand with an explicit collation, else the session's (`like_coll`, `my_rx_coll`) | as MySQL | as MySQL | as MySQL | as MySQL |
 
 The rows of `INTERSECT ALL`, `FULL JOIN` and `LATERAL` for TiDB, and the last two rows, follow pull requests #84 to
-#87 (December 2026), from runs on TiDB 8.5.4 and the development version, MySQL 8.4.13 and MariaDB 13.
+#87 (December 2026), from runs on TiDB 8.5.4 and the development version, MySQL 8.4.13 and MariaDB 13. The TiDB column
+was checked again on TiDB v8.5.3, the release of the ValScope paper, on 2026-12-18 (`tools/spec/tidb/`): every row holds.
 
 Not covered for these systems: the Oracle mode of MariaDB (`sql_mode=ORACLE`), the functions which exist in
 only one of them (the tables are those of MySQL), TiDB's new-collation framework beyond `utf8mb4_bin`,
@@ -179,14 +181,28 @@ ordered-set aggregates (`Aggregates.v`).
 
 ### TiDB (4.4)
 
-Functions: `docs/closeouts/TiDB.md` (467 names of `ast/functions.go`; 19 not modelled yet). Collation `utf8mb4_bin`
+Pinned to **v8.5.3** (`TiDB8_5_3` in `Versions.v`; `TiDB8_5` is the same record), the release of the ValScope
+paper. Sources: `pingcap/tidb` at the tag `v8.5.3` (commit `dc2548aa`, the hash the server reports), the TiDB
+documentation of the branch `release-8.5` (archived with the project's dialect documentation:
+`sql-mode.md`, `character-set-and-collation.md`, `functions-and-operators/set-operators.md`,
+`functions-and-operators/group-by-modifier.md`, `functions-and-operators/window-functions.md`), and a run of
+`tools/spec/tidb/probes_v8.5.3.sql` on `pingcap/tidb:v8.5.3` (outputs: `tools/spec/tidb/results_v8.5.3.txt`; what
+it checks and the differences found: `tools/spec/tidb/README.md`). The documentation of the branch says that
+`LATERAL` is parsed and not executed; v8.5.3 does not parse it (error 1064), and the record follows the server.
+
+Functions: `docs/closeouts/TiDB.md` (342 names of `ast/functions.go` at `v8.5.3`; 11 not modelled yet). Collation `utf8mb4_bin`
 with the new collation framework (modelled), `utf8mb4_general_ci` and `utf8mb4_unicode_ci` (modelled by `Collation.v`),
 `gbk_*` excluded (character set). `tidb_*` variables which change results: none for `SELECT` besides `sql_mode`;
 `tidb_enable_*`, `tidb_opt_*` change plans only. `AS OF TIMESTAMP` (stale read) excluded: the history of the database is
 not in the model. `FULL OUTER JOIN`, `INTERSECT/EXCEPT [ALL]`, recursive CTEs, windows, `ROLLUP` + `GROUPING`, JSON and
 RE2 regular expressions are modelled. Since pull request #84 `INTERSECT ALL`, `EXCEPT ALL` and `FULL OUTER JOIN` are
-not accepted (`tidb_supports`): the parser has them, the planner of 8.5.4 refuses them; and since #87 the
-temporary tables follow `tmp_dedup`. `TABLESAMPLE` excluded (random).
+not accepted (`tidb_supports`): the planner of v8.5.3 refuses the first two (error 1105) and its grammar has no
+`FULL JOIN` (error 1064); and since #87 the temporary tables follow `tmp_dedup`. Since the pin to v8.5.3, `AVG` of an
+exact number holds its scale only, rounded half away from zero (MySQL holds more digits), and `CAST` of a string to an
+integer reads the digits of its integer part (`'3.7'` is 3; the same on MySQL 8.4.13 and MariaDB 12.0.2, so the fix
+is in the value kernel of the whole family). `VALUES ROW (...)` as a statement or a derived table is rejected by
+v8.5.3 (error 1051), while the model has `VALUES` only as a derived form (a `UNION ALL` of rows), which TiDB accepts.
+`TABLESAMPLE` excluded (random).
 
 ### Percona Server (4.5)
 
@@ -224,7 +240,8 @@ map and vector functions of 4.3). Constructs: as MySQL, with the differences of 
 `src/data/dialects/Versions.v` gives the release which introduced each construct (`introduced`), per family
 (PostgreSQL, MySQL, SQLite, MariaDB, TiDB), and `at_version d fam v` restricts a dialect to the constructs of
 version `v` (`at_version_sub`: a version never extends a dialect). Named versions: `MySQL57`, `MySQL80` (8.0.30),
-`MySQL84`, `PostgreSQL12`, `PostgreSQL17`, `SQLite3_24`, `SQLite3_45`, `MariaDB10_4`, `MariaDB10_6`, `TiDB4`, `TiDB8_5`.
+`MySQL84`, `PostgreSQL12`, `PostgreSQL17`, `SQLite3_24`, `SQLite3_45`, `MariaDB10_4`, `MariaDB10_6`, `TiDB4`,
+`TiDB8_5_3` (and `TiDB8_5`, the same).
 Only the acceptance of constructs depends on the version; the values of functions are those of the latest
 version (a function added in a release is accepted by earlier ones). Tests: `src/testing/Test_Versions.v`.
 

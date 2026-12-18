@@ -1,0 +1,147 @@
+version|8.0.11-TiDB-v8.5.3
+git_hash|1
+sql_mode|ONLY_FULL_GROUP_BY,STRICT_TRANS_TABLES,NO_ZERO_IN_DATE,NO_ZERO_DATE,ERROR_FOR_DIVISION_BY_ZERO,NO_AUTO_CREATE_USER,NO_ENGINE_SUBSTITUTION
+collation_server|utf8mb4_bin
+collation_connection|utf8mb4_bin
+default_collation_utf8mb4|utf8mb4_bin
+new_collation|True
+group_concat_max_len|1024
+div_precision_increment|4
+c_right_join|1
+c_full_join|ERROR 1064: You have an error in your SQL syntax; check the manual that corresponds to your TiDB version for the right syntax to use line 1 column 33 near "FULL JOIN (SELECT 1 a) y ON x.a = y.a"
+c_full_outer_join|ERROR 1064: You have an error in your SQL syntax; check the manual that corresponds to your TiDB version for the right syntax to use line 1 column 33 near "FULL OUTER JOIN (SELECT 1 a) y ON x.a = y.a"
+c_lateral|ERROR 1064: You have an error in your SQL syntax; check the manual that corresponds to your TiDB version for the right syntax to use line 1 column 39 near "(SELECT x.a + 1 b) y"
+c_lateral_join|ERROR 1064: You have an error in your SQL syntax; check the manual that corresponds to your TiDB version for the right syntax to use line 1 column 43 near "(SELECT x.a + 1 b) y ON true"
+c_intersect|1
+c_except|1
+c_intersect_all|ERROR 1105: TiDB do not support intersect all
+c_except_all|ERROR 1105: TiDB do not support except all
+c_minus|ERROR 1064: You have an error in your SQL syntax; check the manual that corresponds to your TiDB version for the right syntax to use line 1 column 21 near "SELECT 2"
+c_window|1
+c_frame_rows|1;3
+c_frame_range|1;3
+c_frame_groups|ERROR 1235: This version of TiDB doesn't yet support 'GROUPS'
+c_frame_exclude|ERROR 1064: You have an error in your SQL syntax; check the manual that corresponds to your TiDB version for the right syntax to use line 1 column 79 near "EXCLUDE CURRENT ROW) FROM (SELECT 1 a UNION ALL SELECT 2) t"
+c_null_treatment|ERROR 1235: This version of TiDB doesn't yet support 'IGNORE NULLS'
+c_from_last|ERROR 1235: This version of TiDB doesn't yet support 'FROM LAST'
+c_ntile_zero|ERROR 1210: Incorrect arguments to ntile
+c_frame_bounds|ERROR 3586: Window '<unnamed window>': frame start or end is negative, NULL or of non-integral type
+c_range_offset_keys|ERROR 3587: Window '<unnamed window>' with RANGE N PRECEDING/FOLLOWING frame requires exactly one ORDER BY expression, of numeric or temporal type
+c_range_keys|1
+c_no_order_list|1
+c_filter|ERROR 1064: You have an error in your SQL syntax; check the manual that corresponds to your TiDB version for the right syntax to use line 1 column 24 near "(WHERE a > 0) FROM (SELECT 1 a) t"
+c_nulls_last|ERROR 1064: You have an error in your SQL syntax; check the manual that corresponds to your TiDB version for the right syntax to use line 1 column 45 near "NULLS LAST"
+c_any|1
+c_all|1
+c_with|1
+c_recursive|3
+c_rec_aggregate|ERROR 3575: Recursive Common Table Expression 'r' can contain neither aggregation nor window functions in recursive query block
+c_group_aggregate|ERROR 1111: Invalid use of group function
+c_rollup|1 1;NULL 1
+c_rollup_grouping|NULL 1;1 0
+c_rollup_call|ERROR 1064: You have an error in your SQL syntax; check the manual that corresponds to your TiDB version for the right syntax to use line 1 column 56 near "(a)"
+c_cube|ERROR 1305: FUNCTION sqlfs_probe.cube does not exist
+c_grouping_sets|ERROR 1064: You have an error in your SQL syntax; check the manual that corresponds to your TiDB version for the right syntax to use line 1 column 61 near "SETS ((a), ())"
+c_bare_column|1 1
+c_bare_column_table|ERROR 1055: Expression #1 of SELECT list is not in GROUP BY clause and contains nonaggregated column 'sqlfs_probe.u.x' which is not functionally dependent on columns in GROUP BY clause; this is incompatible with sql_mode=only_full_group_by
+c_bare_column_agg|ERROR 8123: In aggregated query without GROUP BY, expression #1 of SELECT list contains nonaggregated column 'x'; this is incompatible with sql_mode=only_full_group_by
+c_order_not_selected|ERROR 3065: Expression #1 of ORDER BY clause is not in SELECT list, references column '' which is not in SELECT list; this is incompatible with DISTINCT
+c_fetch_only|1
+c_fetch_ties|ERROR 1064: You have an error in your SQL syntax; check the manual that corresponds to your TiDB version for the right syntax to use line 1 column 63 near "WITH TIES"
+c_fetch_percent|ERROR 1064: You have an error in your SQL syntax; check the manual that corresponds to your TiDB version for the right syntax to use line 1 column 62 near "PERCENT ROWS ONLY"
+c_cond_value|2
+c_row_in|1
+c_values_row|ERROR 1051: Unknown table ''
+c_values_derived|ERROR 1051: Unknown table ''
+c_table|
+s_case|0
+s_pad|1
+s_pad_like|0
+s_order_case|1
+s_accent|0
+s_in|0
+s_distinct|2
+s_group|2
+s_max|a
+s_coll_of_literal|utf8mb4_bin
+s_general_case|1
+s_general_pad|1
+s_general_accent|1
+s_general_sharp_s|1
+s_unicode_case|1
+s_unicode_pad|1
+s_unicode_sharp_s|1
+s_0900_ai_case|1
+s_0900_ai_pad|0
+s_0900_bin_pad|0
+s_like_general|1
+s_like_bin|0
+s_regexp_bin|0
+s_regexp_general|1
+v_div0|NULL
+v_div|3.5000
+v_div_scale|0.3333
+v_intdiv|3
+v_mod0|NULL
+v_pipes|0
+v_concat_null|NULL
+v_str2num|13
+v_str_cmp_num|1
+v_avg_scale|1.6667
+v_avg_tie|3130000.0000
+v_avg_tie_neg|-3130000.0000
+v_sum_int|3
+v_null_order_asc|NULL;1
+v_null_order_desc|1;NULL
+v_bool_eq|1 1 NULL
+v_round_half|3 -3 2 -2
+v_cast_int|3 4 -3 3 12 0 3
+v_group_concat_len|1024
+v_overflow|ERROR 1690: BIGINT value is out of range in '(9223372036854775807 + 1)'
+mat_avg|-33330000.0000
+mat_merged|-33333333.3000
+mat_distinct|-33330000.0000
+mat_distinct_limit|-33330000.0000
+mat_limit|-33333333.3000
+mat_union|-33330000.0000;0.0000
+mat_except|-33330000.0000
+mat_union_all_same|-33333333.3000;-33333333.3000
+mat_window|-33333333.3000 1
+mat_group_by|-33333333.3000
+mat_having|-33333333.3000
+mat_literal|-33333333.3000
+mat_order|-33333333.3000
+mat_ties|1 5000.0000;2 10000.0000;-1 -5000.0000;3 15000.0000
+mat_cte_merged|-33333333.3000
+mat_cte_distinct|-33330000.0000
+mat_recursive|-33333333.3000 1;-33333333.3000 2
+mat_recursive_distinct|-33333333.3000 1;-33333333.3000 2
+mat_const_subquery|-33333333.3000
+mat_dependent_subquery|-33333333.3000
+mat_order_subquery|-33333333.3000
+mat_scalar_distinct|-33330000.0000
+mat_scalar_union|-33330000.0000
+mat_scalar_limit|-33333333.3000
+mat_product|-1.500000000000000000000000000000
+mat_product_distinct|-2.000000000000000000000000000000
+mat_product_limit|-1.500000000000000000000000000000
+mat_product_group|-1.500000000000000000000000000000
+mat_product_union_all|0.000000000000000000000000000000;-1.500000000000000000000000000000
+mat_product_except|-2.000000000000000000000000000000
+mat_product_scalar_distinct|-2.000000000000000000000000000000
+nm_union_all_cast|0.0000;-33330000.0000
+nm_wide_union|3
+nm_wide_intersect|0.000000000000000000000000000000;0.000000000000000000000000000000
+f_translate|xyc
+f_get_format|%Y-%m-%d
+f_timestampadd|2026-01-02 00:00:00
+f_to_seconds|63934444800
+f_yearweek|202552
+f_json_memberof|1
+f_json_schema_valid|1
+f_format_bytes|1.00 KiB
+f_format_nano_time|1.00 us
+f_mask_full|ERROR 1305: FUNCTION sqlfs_probe.mask_full does not exist
+f_uuid_v7|ERROR 1305: FUNCTION sqlfs_probe.uuid_v7 does not exist
+f_json_sum_crc32|ERROR 1305: FUNCTION sqlfs_probe.json_sum_crc32 does not exist
+f_vec|2

@@ -32,3 +32,30 @@ Proof. check. Qed.
 (** a version only restricts: a query which the dialect rejects is rejected at every version *)
 Example full_mysql : accepts MySQL84 (select_where [as_ (col c0) c0] [join J_Full (from_query t) (from_as t [(c0, Attr_Z "c1")]) c_true] c_true) = false.
 Proof. check. Qed.
+
+(** TiDB v8.5.3 (the release of the ValScope paper): the constructs which the server accepts and
+    rejects, run on [pingcap/tidb:v8.5.3] on 2026-12-18 ([tools/spec/tidb/probes_v8.5.3.sql], the
+    probes [c_*]; outputs in [tools/spec/tidb/results_v8.5.3.txt]). Rejected: [FULL [OUTER] JOIN],
+    [LATERAL], [GROUPING SETS], [CUBE], [NULLS LAST], [FILTER], [FETCH ... WITH TIES], [PERCENT] and
+    [EXCLUDE] (error 1064), [INTERSECT ALL], [EXCEPT ALL] (1105), [GROUPS], [IGNORE NULLS], [FROM LAST]
+    (1235), [NTILE (0)] (1210), a frame whose start follows its end (3586), a [RANGE] offset over two
+    keys (3587), an aggregate in the recursive term (3575) and in [GROUP BY] (1111). The bare column
+    and [DISTINCT ... ORDER BY] a column which is not selected are rejected by [ONLY_FULL_GROUP_BY]
+    (errors 1055, 8123, 3065), which the session of the dialect has, not by [vs_supports]. *)
+Definition tidb853_features : list (feature * bool) :=
+  [ (F_Right_Join, true); (F_Full_Join, false); (F_Lateral, false); (F_Intersect, true); (F_Except, true);
+    (F_Intersect_All, false); (F_Except_All, false); (F_Window, true); (F_Frame_Groups, false);
+    (F_Filter_Agg, false); (F_Nulls_Order, false); (F_Any_All, true); (F_With, true); (F_Recursive, true);
+    (F_Grouping_Sets, false); (F_Rollup, true); (F_Cube, false); (F_Fetch_Ties, false);
+    (F_Fetch_Percent, false); (F_Cond_Value, true); (F_Row_In, true); (F_Frame_Exclusion, false);
+    (F_Null_Treatment, false); (F_From_Last, false); (F_Rec_Aggregate, false); (F_Group_Aggregate, false);
+    (F_Frame_Bounds, false); (F_Ntile_Zero, false); (F_No_Order_List, true); (F_Range_Offset_Keys, false);
+    (F_Range_Keys, true) ].
+
+Example tidb_8_5_3_constructs :
+  forallb (fun fb => Bool.eqb (vs_supports TiDB8_5_3 (fst fb)) (snd fb)) tidb853_features = true.
+Proof. check. Qed.
+
+Example tidb_8_5_3_lateral :
+  accepts TiDB8_5_3 (select_where [as_ (col c0) c0] [join_lateral J_Inner (from_query t) (from_as t [(c0, Attr_Z "c1")]) c_true] c_true) = false.
+Proof. check. Qed.

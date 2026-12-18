@@ -70,6 +70,21 @@ Definition parse_number (s : string) : num * bool :=
 
 Definition parse_prefix s : num := fst (parse_number s).
 
+(** The integer which a string stands for when it is cast to an integer ([CAST (s AS SIGNED)] and
+    [AS UNSIGNED]): the digits of its integer part only, without its fraction nor its exponent, as
+    [my_strntoll] reads it. On MySQL 8.4.13, MariaDB 12.0.2 and TiDB v8.5.3 (2026-12-18,
+    [tools/spec/tidb/results_v8.5.3.txt]): ['3.7'] is 3, ['-3.7'] is -3, ['3.7e1'] is 3, [' 12.9abc']
+    is 12, ['0.5'] is 0. *)
+Definition int_prefix (s : string) : Z :=
+  let s := string_ltrim s in
+  let (neg, s) := match s with
+                  | String "-" r => (true, r)
+                  | String "+" r => (false, r)
+                  | _ => (false, s)
+                  end in
+  let '(iv, _, _) := digits_aux s 0%Z 0%nat in
+  if neg then Z.opp iv else iv.
+
 (** Numbers, with booleans as 0 and 1, and strings read leniently. *)
 Definition lenient (v : value) : option num :=
   match v with
