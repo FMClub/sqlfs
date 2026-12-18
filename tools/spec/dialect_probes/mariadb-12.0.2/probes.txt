@@ -1,0 +1,91 @@
+# Probes of the MariaDB 12.0.2 record (src/data/dialects/MariaDB.v). One probe per line: ID|SQL.
+# run.sh runs each in a fresh session after SET NAMES utf8mb4 and writes ID|RESULT (rows separated by ';',
+# columns by ' ', or the error code) to results.txt.
+# -- the session
+s_version|select version()
+s_sql_mode|select @@sql_mode
+s_collation_server|select @@collation_server
+s_collation_connection|select @@collation_connection
+s_div_prec|select @@div_precision_increment
+s_gc_max_len|select @@group_concat_max_len
+# -- constructs (vs_supports; maria_supports and the ONLY_FULL_GROUP_BY rules of mysql_vs)
+c_right_join|select x.a from (select 1 a) x right join (select 1 a) y on x.a = y.a
+c_full_join|select * from (select 1 a) x full join (select 1 a) y on x.a = y.a
+c_full_outer_join|select * from (select 1 a) x full outer join (select 1 a) y on x.a = y.a
+c_lateral|select * from (select 1 a) x, lateral (select x.a + 1 b) y
+c_intersect|select 1 intersect select 1
+c_except|select 1 except select 2
+c_intersect_all|select 1 union all select 1 intersect all select 1
+c_except_all|select 1 from (select 1 union all select 1) t except all select 1
+c_window|select row_number() over (order by 1)
+c_frame_groups|select sum(a) over (order by a groups between 1 preceding and current row) from (select 1 a) t
+c_filter|select count(*) filter (where a > 0) from (select 1 a) t
+c_nulls_last|select a from (select 1 a) t order by a nulls last
+c_any_all|select 1 > any (select 0), 1 > all (select 2)
+c_with|with c as (select 1 a) select a from c
+c_recursive|with recursive r(n) as (select 1 union all select n + 1 from r where n < 3) select count(*) from r
+c_grouping_sets|select a, count(*) from (select 1 a) t group by grouping sets ((a), ())
+c_rollup_fn|select a, count(*) from (select 1 a) t group by rollup (a)
+c_with_rollup|select a, count(*) from (select 1 a) t group by a with rollup
+c_cube_fn|select a, count(*) from (select 1 a) t group by cube (a)
+c_with_cube|select a, count(*) from (select 1 a) t group by a with cube
+c_bare_column|select a, count(*) from (select 1 a, 2 b) t group by b
+c_order_not_selected|select distinct a from (select 1 a, 2 b) t order by b
+c_fetch_ties|select a from (select 1 a union all select 1) t order by a fetch first 1 rows with ties
+c_fetch_percent|select a from (select 1 a) t order by a fetch first 50 percent rows only
+c_row_in|select (1, 2) in (select 1, 2)
+c_frame_exclusion|select sum(a) over (order by a rows between 1 preceding and current row exclude current row) from (select 1 a) t
+c_ignore_nulls|select first_value(a) ignore nulls over (order by a) from (select 1 a) t
+c_from_last|select nth_value(a, 1) from last over (order by a) from (select 1 a) t
+c_rec_aggregate|with recursive r(n) as (select 1 union all select max(n) + 1 from r where n < 3) select count(*) from r
+c_group_aggregate|select count(*) from (select 1 a) t group by sum(a)
+c_frame_bounds|select sum(a) over (order by a rows between 1 following and current row) from (select 1 a) t
+c_ntile_zero|select ntile(0) over (order by a) from (select 1 a) t
+c_no_order_list|select rank() over () from (select 1 a) t
+c_range_offset_keys|select sum(a) over (order by a, a range between 1 preceding and current row) from (select 1 a) t
+c_range_keys|select sum(a) over (order by a, a range between unbounded preceding and current row) from (select 1 a) t
+c_range_keys_peers|select a, b, count(*) over (order by a, b range between unbounded preceding and current row) from (select 1 a, 1 b union all select 1, 2 union all select 2, 1 union all select 1, 2) t order by a, b
+c_range_no_order|select count(*) over (range between current row and current row) from (select 1 a union all select 2) t
+c_values|values (1, 2)
+c_values_row|values row(1, 2)
+c_table_stmt|table mysql.db
+c_json_arrow|select json_extract('{"a": 1}', '$.a'), '{"a": 1}' -> '$.a'
+c_is_json|select '{}' is json
+# -- values (MySQL.v, the Eng_MariaDB branches)
+v_div|select 7/2, 1/0, 1/3
+v_pipes|select 'a' || 'b'
+v_concat_null|select concat('a', null)
+v_str2num|select '12abc' + 1
+v_case_eq|select 'a' = 'A', 'a' = 'a '
+v_accent|select 'a' = 'á', 'e' = 'É'
+v_nopad|select 'a' = 'a ' collate utf8mb4_uca1400_nopad_ai_ci
+v_round_scale|select round(1/3, 40), truncate(1/3, 40), round(1/3, 38)
+v_round_neg|select round(123.456, -2), round(5, -500)
+v_lpad_empty|select lpad('ab', 5, ''), rpad('ab', 5, '')
+v_lpad_2arg|select concat('[', lpad('ab', 4), ']'), concat('[', rpad('ab', 4), ']')
+v_regexp_replace|select regexp_replace('James Bond', '^(.*) (.*)$', '\\2, \\1')
+v_regexp_substr|select regexp_substr('ab12cd', '[0-9]+')
+v_regexp_ci|select 'ABC' regexp 'abc', 'ABC' collate utf8mb4_bin regexp 'abc'
+v_regexp_instr_4arg|select regexp_instr('abcabc', 'b', 3)
+v_variance_dec|select variance(a), stddev(a), var_samp(a) from (select 1.5 a union all select 2.5) t
+v_variance_int|select variance(a) from (select 1 a union all select 2) t
+v_median|select median(a) over () from (select 1 a union all select 2) t
+v_percent_rank|select percent_rank() over (order by a), cume_dist() over (order by a) from (select 1 a union all select 2 union all select 3) t
+v_window_tmp|select avg(y) over () from (select -1 y union all select 0 union all select 0) t
+v_derived_tmp|select a * 100000000 from (select avg(y) a from (select -1 y union all select 0 union all select 0) u) d
+v_setop_tmp|select * from (select 1/3 a union all select 2) t
+v_group_concat|select group_concat(a order by a separator ',') from (select 2 a union all select 1) t
+v_json_depth|select json_depth('[[[1]]]')
+v_bigint_lit|select 9223372036854775807 + 0, 18446744073709551615 + 0, 18446744073709551616 + 0
+v_int_overflow|select 9223372036854775807 + 1
+v_double_text|select 1e15, 0.1 + 0.2
+v_nulls_order|select a from (select null a union all select 1) t order by a
+v_div_scale|select 1.0/3
+v_rx_bad_bound|select 'a' regexp 'a{37,17}'
+v_window_held|select avg(y) over () * 100000000 from (select -1 y union all select 0 union all select 0) t
+f_any_value|select any_value(1)
+f_regexp_like|select regexp_like('a', 'a')
+f_months_between|select months_between('2020-02-01', '2020-01-01')
+f_to_number|select to_number('12')
+f_trunc|select trunc(1.5)
+f_inet|select inet_aton('1.2.3.4'), inet_ntoa(16909060), is_ipv4('1.2.3.4')
