@@ -91,6 +91,7 @@ data/dialects/MariaDB.v
 data/dialects/TiDB.v
 data/dialects/Percona.v
 data/dialects/PolarDB.v
+data/dialects/PolarDBX.v
 data/dialects/Versions.v
 data/dialects/Refinement.v
 data/dialects/Renaming.v
@@ -163,6 +164,7 @@ testing/Test_TypeOf.v
 testing/Test_Refinement.v
 testing/Test_Fetch.v
 testing/Test_MariaDB.v
+testing/Test_PolarDBX.v
 testing/Test_Session.v
 testing/Test_Decimal.v
 testing/Test_Float.v

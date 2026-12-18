@@ -5,7 +5,7 @@
     construct which is not in the table is accepted by every version which the dialect record covers.
     [at_version d fam v] is the dialect [d] restricted to the constructs of version [v]. *)
 Require Import List String Bool Arith.
-Require Import SqlFull Dialects PostgreSQL MySQL SQLite MariaDB TiDB GenericInstance.
+Require Import SqlFull Dialects PostgreSQL MySQL SQLite MariaDB TiDB PolarDBX GenericInstance.
 Import ListNotations.
 Open Scope string_scope.
 
@@ -18,7 +18,7 @@ Fixpoint version_le (a b : version) : bool :=
   | x :: a', y :: b' => if Nat.ltb x y then true else if Nat.ltb y x then false else version_le a' b'
   end.
 
-Inductive family : Type := Fam_PostgreSQL | Fam_MySQL | Fam_SQLite | Fam_MariaDB | Fam_TiDB.
+Inductive family : Type := Fam_PostgreSQL | Fam_MySQL | Fam_SQLite | Fam_MariaDB | Fam_TiDB | Fam_PolarDBX.
 
 (** The first release which accepts a construct. Sources: the release notes of PostgreSQL (8.4, 9.3, 9.4, 9.5,
     11, 13), the MySQL 8.0 release notes (8.0.1, 8.0.2, 8.0.14, 8.0.31), the SQLite release history (3.8.3,
@@ -120,3 +120,6 @@ Definition MariaDB10_4 := at_version MariaDB Fam_MariaDB [10; 4].
 Definition MariaDB10_6 := at_version MariaDB Fam_MariaDB [10; 6].
 Definition TiDB4 := at_version TiDB Fam_TiDB [4].
 Definition TiDB8_5 := at_version TiDB Fam_TiDB [8; 5].
+(** PolarDB-X: the record is established on the compute node 5.4.19 with the data node 8.0.32 (the release of
+    the ValScope paper); no earlier release is modelled, so [introduced] has no entry for [Fam_PolarDBX] *)
+Definition PolarDBX5_4_19 := at_version PolarDBX Fam_PolarDBX [5; 4; 19].

@@ -47,9 +47,9 @@ section). `planned` means that it is not modelled yet.
 | `NULLS FIRST/LAST` in `ORDER BY` | yes | no | yes (3.30) | no (grammar: only in the `ORDER BY` of `ARRAY_AGG`) | yes (doc example) | done |
 | Collation of strings | byte-wise | `utf8mb4_0900_ai_ci`: case insensitive, no padding | `BINARY` | `utf8mb4_general_ci` (collation 45): case insensitive, `PAD SPACE` | byte-wise | done (`canon`, `coll_key`) |
 | `'a' = 'a '` | false | false | false | true (`'a' LIKE 'a '` is false) | false | done |
-| `FULL JOIN` | yes | no | yes (3.39) | yes (grammar) | yes (doc) | done |
+| `FULL JOIN` | yes | no | yes (3.39) | yes (grammar) | yes (doc) | done | no (error 4500) |
 | `RIGHT JOIN` | yes | yes | yes (3.39) | yes | yes | done |
-| `LATERAL` | yes | yes (8.0.14) | no | yes (grammar; doc, since 4.3.1) | yes (doc, since 4.3.1) | done |
+| `LATERAL` | yes | yes (8.0.14) | no | yes (grammar; doc, since 4.3.1) | yes (doc, since 4.3.1) | done | no (error 4501) |
 | `INTERSECT`/`EXCEPT` (`MINUS`) | yes | yes (8.0.31) | yes | yes (grammar: `INTERSECT`, `EXCEPT`, `MINUS`) | yes (`UNION [ALL]`, `INTERSECT`, `MINUS`; doc) | done |
 | `INTERSECT ALL`/`EXCEPT ALL` | yes | yes (8.0.31) | no | no (syntax error 1064, test suite) | no (doc) | done |
 | Window functions | yes | yes | yes (3.25) | yes | yes | done |
@@ -76,7 +76,7 @@ section). `planned` means that it is not modelled yet.
 | Default `sql_mode` | n/a | `ONLY_FULL_GROUP_BY`, `STRICT_TRANS_TABLES`, ... | n/a | `STRICT_ALL_TABLES`, `NO_ZERO_IN_DATE`, `NO_AUTO_CREATE_USER` (source) | n/a | recorded |
 | Bare columns in a grouped query | rejected | rejected (`ONLY_FULL_GROUP_BY`) | allowed (arbitrary row; the row of the `min`/`max`) | allowed by default (value is implementation defined) | rejected | planned |
 | Row limiting | `LIMIT`/`OFFSET`, `FETCH FIRST` | `LIMIT`/`OFFSET` | `LIMIT`/`OFFSET` | `LIMIT`/`OFFSET` | `OFFSET ... FETCH FIRST ... ROWS [ONLY \| WITH TIES]`, `PERCENT` | `LIMIT`/`OFFSET` done; `WITH TIES`, `PERCENT` planned |
-| `ROLLUP`, `CUBE`, `GROUPING SETS` | yes | `WITH ROLLUP` | no | yes (grammar) | yes | yes (`GROUPING()` too) |
+| `ROLLUP`, `CUBE`, `GROUPING SETS` | yes | `WITH ROLLUP` | no | yes (grammar) | yes | yes (`GROUPING()` too) | all, and `GROUPING()` |
 | `WITH RECURSIVE` | yes | yes | yes | yes (grammar) | yes | yes (bounded by `rec_fuel`) |
 | Functions, predicates and aggregates which exist only in some dialects (`string_agg`, `group_concat`, `listagg`, `total`, `ifnull`, `nvl`, `is distinct from`, `<=>`) | | | | | | done (`accepted_by` checks the names) |
 | Integer range and overflow | 4/8 bytes, error | 8 bytes, error | 8 bytes, to real | as MySQL | number | not modelled |
@@ -84,27 +84,29 @@ section). `planned` means that it is not modelled yet.
 | Accent folding (`_ai_ci`) | no | yes | no | yes | no | not modelled |
 | Blobs, dates, JSON, regular expressions | | | | | | not modelled |
 
-## The MySQL family: MariaDB, TiDB, Percona, PolarDB
+## The MySQL family: MariaDB, TiDB, Percona, PolarDB, PolarDB-X
 
-These four share the value semantics of `MySQL.v` (`mysql_vs`, parameterised by the padding and the
+These five share the value semantics of `MySQL.v` (`mysql_vs`, parameterised by the padding and the
 case sensitivity of the collation, and by the constructs supported). The differences which the
 formal model captures, from the source of MariaDB and TiDB (`MariaDB/server` at `39281811`,
-`pingcap/tidb` at `e35413c`, November 2026) and from the documentation of PolarDB and Percona:
+`pingcap/tidb` at `e35413c`, November 2026), from the documentation of PolarDB and Percona, and for PolarDB-X from
+the source of its compute node (`polardb/polardbx-sql` at `polardbx-sql-5.4.19-20250822-17558320`) and runs on the
+server (next section):
 
-| | MySQL 8 | MariaDB | TiDB | Percona Server | PolarDB (MySQL edition, 8.0.2) |
-|---|---|---|---|---|---|
-| Default collation | `utf8mb4_0900_ai_ci`, NO PAD | `utf8mb4_uca1400_ai_ci`, PAD SPACE | `utf8mb4_bin`, PAD SPACE: case sensitive | as MySQL | as MySQL |
-| `ONLY_FULL_GROUP_BY` by default | yes | no | yes | yes | yes |
-| `INTERSECT`, `EXCEPT` (with `ALL`) | yes (8.0.31) | yes | without `ALL` (the planner refuses `ALL`, error 1105) | yes | no (MySQL 8.0.18) |
-| `FULL JOIN` | no | no | no (parsed; a syntax error in 8.5.4, error 1235 in 9.0.0-beta.2.pre) | no | no |
-| `LATERAL` | yes | no | from the development version 9.0 (a syntax error in 8.5.4) | yes | yes |
-| `FILTER (WHERE ...)` | no | yes | no | no | no |
-| `FETCH FIRST ... WITH TIES` | no | yes | no | no | no |
-| `GROUPS` frames | no | no | parsed, rejected by the planner | no | no |
-| `ROLLUP`, `CUBE`, `GROUPING SETS` | `WITH ROLLUP` | `WITH ROLLUP` | `WITH ROLLUP`, `GROUPING()` | `WITH ROLLUP` | `WITH ROLLUP` |
-| `NULLS FIRST/LAST` | no | no | no | no | no |
-| `DECIMAL` stored by a temporary table (`tmp_store`) | rounded to its scale where a derived table, CTE or set operation is materialized | as MySQL | rounded only where `DISTINCT` or a set operation produce the rows (`tmp_dedup`) | as MySQL | as MySQL |
-| `LIKE`, `REGEXP` collation | of an operand with an explicit collation, else the session's (`like_coll`, `my_rx_coll`) | as MySQL | as MySQL | as MySQL | as MySQL |
+| | MySQL 8 | MariaDB | TiDB | Percona Server | PolarDB (MySQL edition, 8.0.2) | PolarDB-X (CN 5.4.19, DN 8.0.32) |
+|---|---|---|---|---|---|---|
+| Default collation | `utf8mb4_0900_ai_ci`, NO PAD | `utf8mb4_uca1400_ai_ci`, PAD SPACE | `utf8mb4_bin`, PAD SPACE: case sensitive | as MySQL | as MySQL | `utf8mb4_general_ci` (connection: `utf8mb3_general_ci`), PAD SPACE, case and accent insensitive |
+| `ONLY_FULL_GROUP_BY` by default | yes | no | yes | yes | yes | no (`sql_mode` is `NO_ENGINE_SUBSTITUTION`) |
+| `INTERSECT`, `EXCEPT` (with `ALL`) | yes (8.0.31) | yes | without `ALL` (the planner refuses `ALL`, error 1105) | yes | no (MySQL 8.0.18) | without `ALL`; `MINUS`; one precedence for the set operators, left to right |
+| `FULL JOIN` | no | no | no (parsed; a syntax error in 8.5.4, error 1235 in 9.0.0-beta.2.pre) | no | no | no (error 4500) |
+| `LATERAL` | yes | no | from the development version 9.0 (a syntax error in 8.5.4) | yes | yes | no (error 4501) |
+| `FILTER (WHERE ...)` | no | yes | no | no | no | parsed and ignored (wrong results): not modelled |
+| `FETCH FIRST ... WITH TIES` | no | yes | no | no | no | no |
+| `GROUPS` frames | no | no | parsed, rejected by the planner | no | no | no |
+| `ROLLUP`, `CUBE`, `GROUPING SETS` | `WITH ROLLUP` | `WITH ROLLUP` | `WITH ROLLUP`, `GROUPING()` | `WITH ROLLUP` | `WITH ROLLUP` | all, and `GROUPING()` |
+| `NULLS FIRST/LAST` | no | no | no | no | no | parsed and ignored (wrong results): not modelled |
+| `DECIMAL` stored by a temporary table (`tmp_store`) | rounded to its scale where a derived table, CTE or set operation is materialized | as MySQL | rounded only where `DISTINCT` or a set operation produce the rows (`tmp_dedup`) | as MySQL | as MySQL | as MySQL (the data node) |
+| `LIKE`, `REGEXP` collation | of an operand with an explicit collation, else the session's (`like_coll`, `my_rx_coll`) | as MySQL | as MySQL | as MySQL | as MySQL | as MySQL on the data node; see below for the compute node |
 
 The rows of `INTERSECT ALL`, `FULL JOIN` and `LATERAL` for TiDB, and the last two rows, follow pull requests #84 to
 #87 (December 2026), from runs on TiDB 8.5.4 and the development version, MySQL 8.4.13 and MariaDB 13.
@@ -199,8 +201,52 @@ environment, so the diff of `sql/` against MySQL could not be made. From the Per
 
 PolarDB for MySQL 8.0.1/8.0.2 follows MySQL 8.0.13/8.0.18 (from the Alibaba documentation, "Engine versions"); the dialect
 `PolarDB` is MySQL without `INTERSECT`/`EXCEPT` (`polar_supports`). Hints and parallel query have no effect on results;
-the `IMCI` columnar engine returns the same results (excluded: plans). PolarDB-X (distributed) and the PostgreSQL/Oracle
-editions are not added as dialects: their engines are not open, and the PostgreSQL edition is covered by PostgreSQL.
+the `IMCI` columnar engine returns the same results (excluded: plans). PolarDB-X (distributed) is the
+next section; the PostgreSQL/Oracle editions are not added as dialects (closed engines; the PostgreSQL edition is
+covered by PostgreSQL).
+
+### PolarDB-X (CN 5.4.19, DN 8.0.32)
+
+The "PolarDB" of the ValScope paper is PolarDB-X, the distributed edition (`dialect-docs/README.md` of the project:
+its server reports the data node `8.0.32-X-Cluster`), not PolarDB for MySQL. Its dialect is `PolarDBX`
+(`src/data/dialects/PolarDBX.v`; `PolarDBX5_4_19` in `Versions.v`): the MySQL kernel (`mysql_vs`, which is the data
+node's semantics, MySQL 8.0.32) under PolarDB-X's session, with the constructs that its compute node accepts and the
+functions that its validator knows. Sources: the compute node's source (`polardb/polardbx-sql`, tag
+`polardbx-sql-5.4.19-20250822-17558320`, commit `b1019bbf`) and runs on the Docker image `polardbx/polardb-x:latest`
+(CN `5.6.29-PXC-5.4.19-SNAPSHOT`, DN `8.0.32-X-Cluster-8.4.19`), recorded in `tools/spec/probes/polardbx/`
+(`run_probes.py` runs them again; `setup.sql` creates the table, `constructs.sql`, `functions.sql` and `plan.sql`
+hold the queries, each `.out` the server's text). The official manual (`doc.polardbx.com`) could not be archived:
+its host is not reachable from the development environment, so no row rests on it.
+
+- **Session.** `sql_mode` `NO_ENGINE_SUBSTITUTION` (bare columns and `SELECT DISTINCT ... ORDER BY` a column that is
+  not selected are accepted; `||` is OR), `utf8mb4_general_ci` for the columns of a `drds` database (the default mode
+  of `CREATE DATABASE`) and `utf8mb3_general_ci` for the connection: PAD SPACE, case and accent insensitive;
+  `div_precision_increment` 4, `group_concat_max_len` 1024.
+- **Constructs.** `INTERSECT`, `EXCEPT`, `MINUS`; no `INTERSECT ALL` or `EXCEPT ALL`; `RIGHT JOIN`, no `FULL JOIN`
+  or `LATERAL`; `ROLLUP`, `CUBE`, `GROUPING SETS`, `GROUPING`; windows in `ROWS` and `RANGE` (no `GROUPS`,
+  `EXCLUDE`, `IGNORE NULLS`, `FROM LAST`; `RANGE` only over one key; `RANK`, `DENSE_RANK`, `PERCENT_RANK` and
+  `CUME_DIST` need an `ORDER BY`, while `LAG` and `LEAD` do not, which the model's single feature
+  `F_No_Order_List` cannot express: it rejects all six); `FETCH FIRST n ROWS ONLY` without `WITH TIES` or `PERCENT`;
+  `WITH RECURSIVE`, `ANY`/`ALL`, row `IN`. The set operators have one precedence, left to right
+  (`SELECT 1 UNION SELECT 1 INTERSECT SELECT 2` is empty): `tools/spec/sql2coq.py --dialect PolarDBX` parses so.
+- **Parsed and ignored.** `FILTER (WHERE ...)` and `NULLS FIRST/LAST` are accepted and dropped from the plan
+  (`plan.out`: the text pushed down has neither; `COUNT(*) FILTER (WHERE a > 1)` counts every row). These are
+  wrong results, not semantics: the record does not support them, so no relation proved for PolarDB-X uses them.
+- **Functions.** The compute node checks each call against its operator table before anything is pushed down;
+  `REGEXP_LIKE`, `REGEXP_INSTR`, `REGEXP_SUBSTR`, `REGEXP_REPLACE`, `ANY_VALUE`, `INET_ATON`, `INET_NTOA`,
+  `IS_IPV4`, `JSON_OVERLAPS` (and the model's synonym `TIMESTAMP_DIFF`) are refused (error 4526) though the data node
+  has them; `pdx_missing_functions` removes them from the MySQL tables. Every other function of the MySQL record
+  was called (`functions.out`). Not done yet: a closeout of the functions that only the compute node has
+  (`docs/closeouts/`), which needs an extractor of `TddlOperatorTable` in `tools/functions/catalogue.py`.
+- **Plan-dependent, not modelled.** A query over tables of one group is pushed down whole, and the data node
+  computes it as MySQL 8.0.32 does (`SELECT a / 3 FROM t` is `0.3333`). Where the compute node computes an
+  expression itself, it differs: an expression of constants is folded by the optimizer, where `7 / 2` is
+  `3.500000000` and `1 / 7` is `0.142857142` (the quotient truncated at the scale of `FastDecimalUtils.div`,
+  `frac1 + frac2 + 4` rounded up to a multiple of 9, never rounded to `frac1 + 4`), `9223372036854775807 + 1`
+  wraps around, `'abc' REGEXP 'B'` is case sensitive and `'a' LIKE 'a '` is true. The compute node also prints the
+  data node's doubles in Java's notation (`1.0`, `1.0E-4`). Which node computes an expression is a choice of the
+  optimizer, so one deterministic record cannot follow it; these differences are listed for the testing tools,
+  which should not compare such results across engines.
 
 ### SQLite (4.7)
 

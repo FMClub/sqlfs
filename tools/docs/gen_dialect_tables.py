@@ -19,7 +19,7 @@ sys.path.insert(0, str(ROOT / 'tools' / 'functions'))
 import check_provenance as cp  # noqa: E402
 
 DIALECTS = [('PostgreSQL', 'PostgreSQL'), ('MySQL', 'MySQL'), ('MariaDB', 'MariaDB'), ('TiDB', 'TiDB'),
-            ('Percona', 'Percona'), ('PolarDB', 'PolarDB'), ('SQLite', 'SQLite'),
+            ('Percona', 'Percona'), ('PolarDB', 'PolarDB'), ('PolarDB-X', 'PolarDBX'), ('SQLite', 'SQLite'),
             ('OceanBase MySQL', 'OceanBaseMySQL'), ('OceanBase Oracle', 'OceanBaseOracle')]
 FEATURES = re.findall(r'\| (F_[A-Za-z_]+)', re.search(r'Inductive feature : Type :=(.*?)\.\n',
                       (ROOT / 'src/data/sql/SqlFull.v').read_text(), re.S).group(1))
@@ -33,7 +33,7 @@ def main():
     lits = '; '.join('"%s"' % n for n in names)
     fnames = ' | '.join('%s => "%s"' % (f, f) for f in FEATURES)
     coq = '''Require Import List String.
-Require Import SqlFull Values Dialects PostgreSQL MySQL SQLite OceanBase MariaDB TiDB Percona PolarDB.
+Require Import SqlFull Values Dialects PostgreSQL MySQL SQLite OceanBase MariaDB TiDB Percona PolarDB PolarDBX.
 Import ListNotations. Open Scope string_scope.
 Definition some {A} (o : option A) := match o with Some _ => true | None => false end.
 Definition known (d : vsem) (n : string) : bool :=
