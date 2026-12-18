@@ -60,7 +60,7 @@ Definition ob_my_supports (f : feature) : bool :=
     [ONLY_FULL_GROUP_BY] nor [PIPES_AS_CONCAT], [div_precision_increment] = 4, [group_concat_max_len] = 1024
     ([src/share/system_variable/ob_system_variable_init.json]); the same values are those of a new session of a
     MySQL tenant of the 4.4.2.1 server ([tools/spec/oceanbase/4.4.2.1/server.txt]). *)
-Definition ob_my_default_session : my_session := mk_my_session true Coll_General_CI 4 false false 1024%N Eng_MySQL false.
+Definition ob_my_default_session : my_session := mk_my_session true Coll_General_CI 4 false false 1024%N Eng_MySQL.
 
 Definition OceanBaseMySQL : vsem := mysql_vs ob_my_default_session "OceanBase (MySQL mode)" ob_my_supports.
 
