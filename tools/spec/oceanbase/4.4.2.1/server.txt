@@ -1,0 +1,14 @@
+version	5.7.25-OceanBase_CE-v4.4.2.1
+ob_version	4.4.2.1
+version_comment	OceanBase_CE 4.4.2.1 (r101000022026050611-8cf64ed50606966fd5c29f47265cf557d97ea776) (Built May  6 2026 12:21:55)
+compatibility_mode	MYSQL
+sql_mode	STRICT_ALL_TABLES,NO_ZERO_IN_DATE,NO_AUTO_CREATE_USER
+collation_connection	utf8mb4_general_ci
+collation_server	utf8mb4_general_ci
+collation_database	utf8mb4_general_ci
+character_set_client	utf8mb4
+div_precision_increment	4
+group_concat_max_len	1024
+lower_case_table_names	1
+max_sp_recursion_depth	0
+cte_max_recursion_depth	1000

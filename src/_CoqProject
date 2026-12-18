@@ -164,6 +164,7 @@ testing/Test_TypeOf.v
 testing/Test_Refinement.v
 testing/Test_Fetch.v
 testing/Test_MariaDB.v
+testing/Test_OceanBase442.v
 testing/Test_PolarDBX.v
 testing/Test_MariaDB12.v
 testing/Test_Session.v

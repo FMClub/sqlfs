@@ -49,7 +49,7 @@ section). `planned` means that it is not modelled yet.
 | `'a' = 'a '` | false | false | false | true (`'a' LIKE 'a '` is false) | false | done |
 | `FULL JOIN` | yes | no | yes (3.39) | yes (grammar) | yes (doc) | done | no (error 4500) |
 | `RIGHT JOIN` | yes | yes | yes (3.39) | yes | yes | done |
-| `LATERAL` | yes | yes (8.0.14) | no | yes (grammar; doc, since 4.3.1) | yes (doc, since 4.3.1) | done | no (error 4501) |
+| `LATERAL` | yes | yes (8.0.14) | no | yes (grammar; doc V4.4.2: since 4.2.2; run on 4.4.2.1) | yes (doc, since 4.3.1) | done | no (error 4501) |
 | `INTERSECT`/`EXCEPT` (`MINUS`) | yes | yes (8.0.31) | yes | yes (grammar: `INTERSECT`, `EXCEPT`, `MINUS`) | yes (`UNION [ALL]`, `INTERSECT`, `MINUS`; doc) | done |
 | `INTERSECT ALL`/`EXCEPT ALL` | yes | yes (8.0.31) | no | no (syntax error 1064, test suite) | no (doc) | done |
 | Window functions | yes | yes | yes (3.25) | yes | yes | done |
@@ -265,17 +265,53 @@ insensitive for ASCII); `reverse_unordered_selects` changes only unspecified ord
 
 ### OceanBase MySQL mode (4.8)
 
-Functions: `docs/closeouts/OceanBaseMySQL.md` (527 names registered by `REG_OP`; 72 not modelled yet, mostly the array,
-map and vector functions of 4.3). Constructs: as MySQL, with the differences of the table "Where the dialects differ"
-(`PAD SPACE` collation, `MINUS`, `FULL JOIN`, `GROUPING SETS` in MySQL mode). Hints have no semantic effect. Conformance:
-768/769 of the recorded results (`docs/CONFORMANCE.md`). Functions of the Oracle mode: `docs/closeouts/OceanBaseOracle.md`.
+Functions: `docs/closeouts/OceanBaseMySQL.md`, regenerated at the release of the ValScope paper, OceanBase CE 4.4.2.1
+(tag `v4.4.2_CE_BP1`, `8cf64ed`): 507 names registered by `REG_OP`; 65 not modelled yet, mostly the array and map
+functions of 4.3 (the master of November 2026 had 527 and 72). Constructs: as MySQL, with the differences of the table
+"Where the dialects differ" (`PAD SPACE` collation, `MINUS`, `FULL JOIN`, `GROUPING SETS` in MySQL mode). Hints have no
+semantic effect. Conformance: 768/769 of the recorded results of the test suite (`docs/CONFORMANCE.md`). Functions of
+the Oracle mode: `docs/closeouts/OceanBaseOracle.md`.
+
+**Checked on a real server (2026-12-18).** OceanBase CE 4.4.2.1 (`oceanbase/oceanbase-ce` in Docker, a MySQL tenant;
+`version()` is `5.7.25-OceanBase_CE-v4.4.2.1`, build `8cf64ed`) was run for the first time against the record, with
+the documentation of `oceanbase-doc` at `V4.4.2` (`657fc5a`) as the reference. The probes and the recorded answers are
+in `tools/spec/oceanbase/` (`probe.py`; outputs in `tools/spec/oceanbase/4.4.2.1/`):
+
+- the defaults of a new session (`server.txt`): `sql_mode` `STRICT_ALL_TABLES,NO_ZERO_IN_DATE,NO_AUTO_CREATE_USER`,
+  `utf8mb4_general_ci`, `div_precision_increment` 4, `group_concat_max_len` 1024, as `ob_my_default_session`;
+- one query for each construct of `SqlFull.feature` (`constructs.tsv`, answers in `constructs.out`):
+  `src/testing/Test_OceanBase442.v` checks that `ob_my_supports` gives what the server accepts. Two flags were wrong
+  and are corrected: `IGNORE NULLS` / `RESPECT NULLS` and `NTH_VALUE ... FROM LAST` are accepted (the grammar has
+  `opt_respect_or_ignore_nulls` and `opt_from_first_or_last`; the documentation pages `first_value` and `nth-value`
+  of the MySQL mode). Also recorded: `INTERSECT DISTINCT`, `FETCH FIRST ... ROWS ONLY` and `OFFSET ... FETCH` are
+  syntax errors in MySQL mode; `VALUES ROW (...)` is accepted;
+- 70 queries on values (`values.test`, answers in `values.result`: collation and padding, `||`, division and its
+  scale, `DIV`, `MOD`, conversions of strings, three-valued logic, `GREATEST`, `SUBSTR`, `GROUP_CONCAT`, integer
+  overflow, subqueries, `ROLLUP`, windows, `IGNORE NULLS`, `FROM LAST`): 55 are in the translated fragment, and
+  `Test_OceanBase442.v` checks them under `OceanBaseMySQL`. Three differ, each with its reason in the test: two are
+  the value kept for a group of strings equal under the collation (`'a'`, `'A'`, `'a '`), which depends on the order
+  of storage (I11 of `OPEN_ISSUES.md`; MySQL 8.4.13 behaves as OceanBase); one is `ROUND(x, d)` with `d` a string or a
+  non-integer, where OceanBase rounds `d` and keeps the scale of `x` (`round(1.2345, '2')` is `1.2300`; MySQL 8.4.13,
+  MariaDB 12.0.2 and TiDB 8.5.3 give `1.23`): not modelled yet.
+- The run found one error of the MySQL family kernel, corrected in `MySQL.v` (`my_z_arg`): an integer argument given
+  as a string is the integer it starts with, not its rounded value (`CAST('12.5' AS SIGNED)` and `repeat('x', '2.6')`
+  give 12 and `'xx'`; the same on MySQL 8.4.13, MariaDB 12.0.2 and TiDB 8.5.3, run on the same day).
+- Random differential testing (`tools/spec/live_diff.py --engine oceanbase`, seeds 1 and 2): 3,400 generated
+  queries over random tables (integers with NULLs, short strings; arithmetic, comparisons, `CASE`, `BETWEEN`, `IN`,
+  `LIKE`, grouping, joins, `UNION`/`INTERSECT`/`EXCEPT`/`MINUS`, subqueries), 50 rejected by the server, 3,103
+  translated and checked by the extracted interpreter: no difference.
+
+Not covered: the Oracle mode (the CE image has no Oracle tenant), accent folding of `utf8mb4_general_ci`
+(`'ä' = 'a'`), and the 65 functions above.
 
 ## Versions (TODO 4.10)
 
 `src/data/dialects/Versions.v` gives the release which introduced each construct (`introduced`), per family
-(PostgreSQL, MySQL, SQLite, MariaDB, TiDB), and `at_version d fam v` restricts a dialect to the constructs of
+(PostgreSQL, MySQL, SQLite, MariaDB, TiDB, OceanBase, PolarDB-X), and `at_version d fam v` restricts a dialect to the constructs of
 version `v` (`at_version_sub`: a version never extends a dialect). Named versions: `MySQL57`, `MySQL80` (8.0.30),
-`MySQL84`, `PostgreSQL12`, `PostgreSQL17`, `SQLite3_24`, `SQLite3_45`, `MariaDB10_4`, `MariaDB10_6`, `MariaDB12_0`, `TiDB4`, `TiDB8_5`.
+`MySQL84`, `PostgreSQL12`, `PostgreSQL17`, `SQLite3_24`, `SQLite3_45`, `MariaDB10_4`, `MariaDB10_6`, `MariaDB12_0`,
+`TiDB4`, `TiDB8_5`, `OceanBase4_4_2` (4.4.2.1, MySQL mode; `LATERAL` from 4.2.2 by the 4.4.2 documentation),
+`PolarDBX5_4_19`.
 Only the acceptance of constructs depends on the version; the values of functions are those of the latest
 version (a function added in a release is accepted by earlier ones). Tests: `src/testing/Test_Versions.v`.
 
