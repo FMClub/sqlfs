@@ -68,6 +68,6 @@ Definition maria_supports (f : feature) : bool :=
     [ONLY_FULL_GROUP_BY] nor [PIPES_AS_CONCAT] in [sql_mode], [div_precision_increment] = 4,
     [group_concat_max_len] = 1048576 ([Sys_group_concat_max_len] in [sql/sys_vars.cc];
     [s_div_prec], [s_gc_max_len]). *)
-Definition maria_default_session : my_session := mk_my_session true Coll_UCA900_AI_CI 4 false false 1048576%N Eng_MariaDB.
+Definition maria_default_session : my_session := mk_my_session true Coll_UCA900_AI_CI 4 false false 1048576%N Eng_MariaDB false.
 
 Definition MariaDB : vsem := mysql_vs maria_default_session "MariaDB" maria_supports.

@@ -119,6 +119,10 @@ Qed.
 Definition MySQL57 := at_version MySQL Fam_MySQL [5; 7].
 Definition MySQL80 := at_version MySQL Fam_MySQL [8; 0; 30].
 Definition MySQL84 := at_version MySQL Fam_MySQL [8; 4].
+(** MySQL 9.4.0: the record [MySQL_9_4] (MySQL.v), which differs from [MySQL] by the rounding of the decimal results
+    of arithmetic (from 9.3); no construct of [feature] was added or removed in 9.0-9.4 (the grammar of [SELECT] of
+    [sql/sql_yacc.yy] at [mysql-8.4.13] and [mysql-9.4.0], and the probes of [tools/spec/mysql94/]) *)
+Definition MySQL94 := at_version MySQL_9_4 Fam_MySQL [9; 4].
 (** MySQL 8.0.43 and Percona Server 8.0.43-34, the release of the ValScope paper; Percona follows MySQL's
     release numbers. The probes of [tools/spec/probes/percona-8.0.43/] give the same acceptance on MySQL 8.0.43,
     Percona 8.0.43-34 and MySQL 8.4.7 ([mysql80_43_supports], [percona80_43_supports]). *)

@@ -1,0 +1,20 @@
+162 ROLLUP
+    SELECT a, b, count(*), sum(b), GROUPING(a) FROM t1 WHERE (0 IS NULL) GROUP BY a, b WITH ROLLUP;
+    A  {'rows': [], 'types': [3, 3, 8, 246, 8], 'warn': []}
+    B  {'rows': [[None, None, '0', None, '0']], 'types': [3, 3, 8, 246, 8], 'warn': []}
+3 SELECT 3 AS x FROM t1 WHERE 
+    SELECT 3 AS x FROM t1 WHERE (CAST(NULL AS SIGNED) IS NULL) EXCEPT SELECT d AS x FROM t2 WHERE (2 > a);
+    A  {'rows': [], 'types': [8], 'warn': []}
+    B  {'rows': [['3']], 'types': [8], 'warn': []}
+2 SELECT 1 AS x FROM t1 WHERE 
+    SELECT 1 AS x FROM t1 WHERE ((-1 + (b + a)) < (-(b + b))) EXCEPT SELECT CAST(NULL AS SIGNED) AS x FROM t2 WHERE (a <> (2 - (a + d)));
+    A  {'rows': [], 'types': [8], 'warn': []}
+    B  {'rows': [['1']], 'types': [8], 'warn': []}
+1 SELECT b AS g, min
+    SELECT b AS g, min(CASE WHEN (0 <= a) THEN a ELSE b END) AS v FROM t1 WHERE ((b NOT BETWEEN -1 AND 10) AND ((NOT (b > b)) AND (b IS NULL))) GROUP BY b;
+    A  {'rows': [], 'types': [3, 8], 'warn': []}
+    B  {'rows': [], 'types': [3, 3], 'warn': []}
+1 SELECT -1 AS x FROM t1 WHERE 
+    SELECT -1 AS x FROM t1 WHERE (((-a) - b) NOT IN (0, 1)) INTERSECT SELECT CAST(NULL AS SIGNED) AS x FROM t2 WHERE ((CAST(NULL AS SIGNED) < 10) OR (10 NOT BETWEEN 1 AND 5));
+    A  {'rows': [['-1']], 'types': [8], 'warn': []}
+    B  {'rows': [], 'types': [8], 'warn': []}

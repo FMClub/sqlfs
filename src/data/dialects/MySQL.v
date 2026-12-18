@@ -71,7 +71,10 @@ Record my_session : Type :=
       ms_group_concat_max_len : N;
       (** the engine of the family where its semantics differ (TODO 9.19): its library of regular expressions
           is ICU (MySQL 8, Percona, PolarDB, OceanBase's MySQL mode), PCRE (MariaDB) or RE2 (TiDB) *)
-      ms_engine : my_engine
+      ms_engine : my_engine;
+      (** MySQL 9.3 and later: the decimal result of an arithmetic operator is rounded to its scale before it is
+          used ([my_rd]) *)
+      ms_round_dec : bool
     }.
 
 Section Session.
@@ -490,6 +493,17 @@ Definition my_composite_interval (ps : list (Z * Z * Z)) (t : string) : option (
                                       ((a + pa * g)%Z, (b + pb * g)%Z, (c + pc * g)%Z)) (combine ps' gs) (0, 0, 0)%Z in
        Some (if neg then (- a, - b, - c)%Z else (a, b, c)).
 
+(** MySQL 9.3 and later ([ms_round_dec]): the decimal result of an arithmetic operator ([+], [-], [*], [/], the
+    sign [-], [ABS], [MOD]) is rounded to its scale wherever it is used, not only where it is displayed: in another
+    operation, a comparison, a [CAST], a conversion to a double, an aggregate. Source: [Item_func_numhybrid::val_decimal]
+    and [val_real] of [sql/item_func.cc] at the tag [mysql-9.4.0] (lines 1817-1827 and 1735-1745: [my_decimal_round] to
+    [decimals] when the result holds more digits), first in [mysql-9.3.0]; runs on MySQL 8.4.13 and 9.4.0
+    ([tools/spec/mysql94/]): [1/3*3] is [1.0000] in 8.4 and [0.9999] in 9.4, [CAST(1/7 AS DOUBLE)] is [0.142857142] and
+    [0.1429], [1/7 = 0.1429] is 0 and 1. Before 9.3 (and in [MySQL]) the value keeps the digits of the long division
+    ([my_ddiv]). [AVG] is not such an operator: its value keeps its digits in 9.4 too. *)
+Definition my_rd (g : list value -> value) (l : list value) : value :=
+  if ms_round_dec ss then my_dec_to_scale (g l) else g l.
+
 Definition my_symbol_table_raw : list (string * (list value -> value)) :=
   let conv := lenient in
   let with_interval (sign : Z) (f : list value -> value) (l : list value) :=
@@ -509,17 +523,17 @@ Definition my_symbol_table_raw : list (string * (list value -> value)) :=
   let modulo := num_fun2 conv num_rem in
   let logic_and := fun l => my_of_truth (fold_truth my_truth andb3 true3 l) in
   let logic_or := fun l => my_of_truth (fold_truth my_truth orb3 false3 l) in
-     ("plus", plus) :: ("+", plus)
-  :: ("minus", minus) :: ("-", minus)
-  :: ("mult", mult) :: ("*", mult)
-  :: ("opp", opp) :: ("neg", opp)
-  :: ("/", div) :: ("div", idiv) 
-  :: ("%", modulo) :: ("mod", modulo)
-  :: ("abs", fun l => match l with
+     ("plus", my_rd plus) :: ("+", my_rd plus)
+  :: ("minus", my_rd minus) :: ("-", my_rd minus)
+  :: ("mult", my_rd mult) :: ("*", my_rd mult)
+  :: ("opp", my_rd opp) :: ("neg", my_rd opp)
+  :: ("/", my_rd div) :: ("div", idiv) 
+  :: ("%", my_rd modulo) :: ("mod", my_rd modulo)
+  :: ("abs", my_rd (fun l => match l with
                       | Value_D (Some (q, f, s)) :: nil => 
                         VDec (match Qccompare q (Qc_of_Z 0) with Lt => Qcopp q | _ => q end) f s
                       | v :: nil => my_int_range v (num_fun1 conv num_abs l)
-                      | _ => num_fun1 conv num_abs l end)
+                      | _ => num_fun1 conv num_abs l end))
   :: ("sign", num_fun1 conv num_sign)
   :: ("floor", num_fun1 conv num_floor)
   :: ("ceil", num_fun1 conv num_ceil) :: ("ceiling", num_fun1 conv num_ceil)
@@ -1421,9 +1435,22 @@ End Session.
 (** The default session of MySQL 8.0 and 8.4: [sql_mode] is [ONLY_FULL_GROUP_BY, STRICT_TRANS_TABLES,
     NO_ZERO_IN_DATE, NO_ZERO_DATE, ERROR_FOR_DIVISION_BY_ZERO, NO_ENGINE_SUBSTITUTION],
     [group_concat_max_len] is 1024. *)
-Definition my_default_session : my_session := mk_my_session false Coll_UCA900_AI_CI 4 false true 1024%N Eng_MySQL.
+Definition my_default_session : my_session := mk_my_session false Coll_UCA900_AI_CI 4 false true 1024%N Eng_MySQL false.
 
 Definition MySQL : vsem := mysql_vs my_default_session "MySQL" my_supports.
+
+(** MySQL 9.4 (9.4.0, the release of the ValScope paper). Its default session is that of 8.4 (the same [sql_mode],
+    [collation_server] [utf8mb4_0900_ai_ci], [div_precision_increment] 4, [group_concat_max_len] 1024: [SHOW GLOBAL
+    VARIABLES] on the Docker images [mysql:8.4.13] and [mysql:9.4.0], [tools/spec/mysql94/]), its constructs those of
+    8.4 (the grammar of [SELECT] of [sql/sql_yacc.yy] adds only [JSON_ARRAYAGG (x NULL ON NULL)], the default, and
+    [ABSENT ON NULL], which 9.4.0 parses and refuses with error 1235); the one difference of value which the model
+    has is the rounding of the decimal results of arithmetic, from 9.3 ([my_rd]). The functions which 9.0-9.4 add
+    are those of the [VECTOR] type and [JSON_DUALITY_OBJECT] (only in a duality view): not in the tables
+    ([docs/closeouts/MySQL94.md]). *)
+Definition my94_default_session : my_session :=
+  mk_my_session false Coll_UCA900_AI_CI 4 false true 1024%N Eng_MySQL true.
+
+Definition MySQL_9_4 : vsem := mysql_vs my94_default_session "MySQL 9.4" my_supports.
 
 (** A session of the MySQL family whose [sql_mode], [div_precision_increment] or [group_concat_max_len] a script
     changed ([SET ...], TODO 9.1): the fields of [base], but those given *)
@@ -1432,4 +1459,4 @@ Definition my_with (base : my_session) (only_full_group_by pipes : option bool) 
   let pick {X} (o : option X) (d : X) := match o with Some x => x | None => d end in
   mk_my_session (ms_pad base) (ms_coll base) (pick div_incr (ms_div_incr base)) (pick pipes (ms_pipes_as_concat base))
                 (pick only_full_group_by (ms_only_full_group_by base)) (pick gcml (ms_group_concat_max_len base))
-                (ms_engine base).
+                (ms_engine base) (ms_round_dec base).

@@ -1,0 +1,64 @@
+25 SELECT addtime
+    SELECT addtime(1, '2024-02-29 13:45:10.5');
+    A  {'rows': [[None]], 'types': [254], 'warn': []}
+    B  {'rows': [['13:45:11.500000']], 'types': [254], 'warn': []}
+25 SELECT timediff
+    SELECT timediff(1, '2024-02-29');
+    A  {'rows': [['-00:20:23']], 'types': [11], 'warn': ['1292']}
+    B  {'rows': [[None]], 'types': [11], 'warn': []}
+13 SELECT from_days
+    SELECT from_days(1);
+    A  {'rows': [['0000-00-00']], 'types': [10], 'warn': []}
+    B  {'rows': [['0000-01-01']], 'types': [10], 'warn': []}
+12 SELECT timestamp
+    SELECT timestamp(0, 1);
+    A  {'rows': [[None]], 'types': [12], 'warn': []}
+    B  {'rows': [[None]], 'types': [12], 'warn': ['1292']}
+9 SELECT repeat
+    SELECT repeat(NULL, '-1.25');
+    A  {'rows': [[None]], 'types': [253], 'warn': ['1292', '1292']}
+    B  {'rows': [[None]], 'types': [253], 'warn': ['1292']}
+9 SELECT truncate
+    SELECT truncate(NULL, '-1.25');
+    A  {'rows': [[None]], 'types': [5], 'warn': ['1292']}
+    B  {'rows': [[None]], 'types': [5], 'warn': []}
+8 SELECT pow
+    SELECT pow(NULL, 'abc');
+    A  {'rows': [[None]], 'types': [5], 'warn': ['1292']}
+    B  {'rows': [[None]], 'types': [5], 'warn': []}
+8 SELECT power
+    SELECT power(NULL, 'abc');
+    A  {'rows': [[None]], 'types': [5], 'warn': ['1292']}
+    B  {'rows': [[None]], 'types': [5], 'warn': []}
+6 SELECT week
+    SELECT week('2024-02-29', -2);
+    A  {'rows': [['9']], 'types': [8], 'warn': []}
+    B  {'rows': [['8']], 'types': [8], 'warn': []}
+5 SELECT year
+    SELECT year(1);
+    A  {'rows': [[None]], 'types': [13], 'warn': ['1292']}
+    B  {'rows': [['2000']], 'types': [13], 'warn': []}
+4 SELECT day
+    SELECT day(1);
+    A  {'rows': [[None]], 'types': [8], 'warn': ['1292']}
+    B  {'rows': [['1']], 'types': [8], 'warn': []}
+4 SELECT dayofmonth
+    SELECT dayofmonth(1);
+    A  {'rows': [[None]], 'types': [8], 'warn': ['1292']}
+    B  {'rows': [['1']], 'types': [8], 'warn': []}
+4 SELECT month
+    SELECT month(1);
+    A  {'rows': [[None]], 'types': [8], 'warn': ['1292']}
+    B  {'rows': [['0']], 'types': [8], 'warn': []}
+4 SELECT monthname
+    SELECT monthname(1);
+    A  {'rows': [[None]], 'types': [253], 'warn': ['1292']}
+    B  {'rows': [[None]], 'types': [253], 'warn': []}
+4 SELECT quarter
+    SELECT quarter(1);
+    A  {'rows': [[None]], 'types': [8], 'warn': ['1292']}
+    B  {'rows': [['0']], 'types': [8], 'warn': []}
+1 SELECT last_day
+    SELECT last_day(1e2);
+    A  {'rows': [[None]], 'types': [10], 'warn': ['1292']}
+    B  {'rows': [['2000-01-31']], 'types': [10], 'warn': []}

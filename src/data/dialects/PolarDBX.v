@@ -115,7 +115,7 @@ Definition pdx_supports (f : feature) : bool :=
     [div_precision_increment] 4, [group_concat_max_len] 1024; the DN is MySQL 8.0.32, whose library of
     regular expressions is ICU ([Eng_MySQL]). *)
 Definition pdx_default_session : my_session :=
-  mk_my_session true Coll_General_CI 4 false false 1024%N Eng_MySQL.
+  mk_my_session true Coll_General_CI 4 false false 1024%N Eng_MySQL false.
 
 (** * The functions
 

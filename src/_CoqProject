@@ -188,3 +188,4 @@ testing/Test_Date.v
 testing/Test_Json.v
 testing/Test_NumFormat.v
 testing/Test_Materialize.v
+testing/Test_MySQL94.v

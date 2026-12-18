@@ -1,0 +1,48 @@
+2 SELECT avg
+    SELECT avg(s) FROM ta;
+    A  {'rows': [['0']], 'types': [5], 'warn': ['1292', '1292']}
+    B  {'rows': [['0']], 'types': [5], 'warn': ['1292', '1292', '1292']}
+2 SELECT sum
+    SELECT sum(s) FROM ta;
+    A  {'rows': [['0']], 'types': [5], 'warn': ['1292', '1292']}
+    B  {'rows': [['0']], 'types': [5], 'warn': ['1292', '1292', '1292']}
+1 SELECT g, avg
+    SELECT g, avg(s) FROM ta GROUP BY g ORDER BY g;
+    A  {'rows': [['1', '0'], ['2', '0'], ['3', '0']], 'types': [3, 5], 'warn': ['1292', '1292']}
+    B  {'rows': [['1', '0'], ['2', '0'], ['3', '0']], 'types': [3, 5], 'warn': ['1292', '1292', '1292']}
+1 SELECT std
+    SELECT std(s) FROM ta;
+    A  {'rows': [['0']], 'types': [5], 'warn': ['1292', '1292']}
+    B  {'rows': [['0']], 'types': [5], 'warn': ['1292', '1292', '1292']}
+1 SELECT g, std
+    SELECT g, std(s) FROM ta GROUP BY g ORDER BY g;
+    A  {'rows': [['1', '0'], ['2', '0'], ['3', '0']], 'types': [3, 5], 'warn': ['1292', '1292']}
+    B  {'rows': [['1', '0'], ['2', '0'], ['3', '0']], 'types': [3, 5], 'warn': ['1292', '1292', '1292']}
+1 SELECT stddev_samp
+    SELECT stddev_samp(s) FROM ta;
+    A  {'rows': [['0']], 'types': [5], 'warn': ['1292', '1292']}
+    B  {'rows': [['0']], 'types': [5], 'warn': ['1292', '1292', '1292']}
+1 SELECT g, stddev_samp
+    SELECT g, stddev_samp(s) FROM ta GROUP BY g ORDER BY g;
+    A  {'rows': [['1', '0'], ['2', None], ['3', None]], 'types': [3, 5], 'warn': ['1292', '1292']}
+    B  {'rows': [['1', '0'], ['2', None], ['3', None]], 'types': [3, 5], 'warn': ['1292', '1292', '1292']}
+1 SELECT g, sum
+    SELECT g, sum(s) FROM ta GROUP BY g ORDER BY g;
+    A  {'rows': [['1', '0'], ['2', '0'], ['3', '0']], 'types': [3, 5], 'warn': ['1292', '1292']}
+    B  {'rows': [['1', '0'], ['2', '0'], ['3', '0']], 'types': [3, 5], 'warn': ['1292', '1292', '1292']}
+1 SELECT var_samp
+    SELECT var_samp(s) FROM ta;
+    A  {'rows': [['0']], 'types': [5], 'warn': ['1292', '1292']}
+    B  {'rows': [['0']], 'types': [5], 'warn': ['1292', '1292', '1292']}
+1 SELECT g, var_samp
+    SELECT g, var_samp(s) FROM ta GROUP BY g ORDER BY g;
+    A  {'rows': [['1', '0'], ['2', None], ['3', None]], 'types': [3, 5], 'warn': ['1292', '1292']}
+    B  {'rows': [['1', '0'], ['2', None], ['3', None]], 'types': [3, 5], 'warn': ['1292', '1292', '1292']}
+1 SELECT variance
+    SELECT variance(s) FROM ta;
+    A  {'rows': [['0']], 'types': [5], 'warn': ['1292', '1292']}
+    B  {'rows': [['0']], 'types': [5], 'warn': ['1292', '1292', '1292']}
+1 SELECT g, variance
+    SELECT g, variance(s) FROM ta GROUP BY g ORDER BY g;
+    A  {'rows': [['1', '0'], ['2', '0'], ['3', '0']], 'types': [3, 5], 'warn': ['1292', '1292']}
+    B  {'rows': [['1', '0'], ['2', '0'], ['3', '0']], 'types': [3, 5], 'warn': ['1292', '1292', '1292']}

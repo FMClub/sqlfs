@@ -196,6 +196,35 @@ RE2 regular expressions are modelled. Since pull request #84 `INTERSECT ALL`, `E
 not accepted (`tidb_supports`): the parser has them, the planner of 8.5.4 refuses them; and since #87 the
 temporary tables follow `tmp_dedup`. `TABLESAMPLE` excluded (random).
 
+### MySQL 9.4 (`MySQL94`)
+
+The record of MySQL 9.4.0, the release of the ValScope paper (OSDI 2026): `MySQL_9_4` in `MySQL.v`, restricted by
+`Versions.v` to `MySQL94`. It was established from the source (`mysql/mysql-server`, tags `mysql-8.4.13`, `mysql-9.0.0`
+to `mysql-9.3.0`, `mysql-9.4.0`) and from runs of the Docker images `mysql:8.4.13`, `mysql:9.4.0` and, to tell a fix
+from a defect, `mysql:9.7` (9.7.4), on 2026-12-18 (`tools/spec/mysql94/`: the probes, `run.sh`, and the recorded
+results in `results/`). The MySQL 9.4 manual could not be archived (`dev.mysql.com` is not reachable from the
+development environment); nothing here rests on it.
+
+| Aspect | 8.4.13 | 9.4.0 | Model | From |
+|---|---|---|---|---|
+| Default session (`sql_mode`, `collation_server`, `div_precision_increment`, `group_concat_max_len`, `optimizer_switch`) | | the same as 8.4 | `my94_default_session` = 8.4's | `SHOW GLOBAL VARIABLES` on both servers |
+| Constructs of `SELECT` (`feature`) | | the same as 8.4 | `vs_supports MySQL94 = vs_supports MySQL84` (`Test_MySQL94.same_features`) | `sql/sql_yacc.yy` diff, probes |
+| A decimal result of `+ - * /`, unary `-`, `ABS`, `MOD` used in another operation, a comparison, a `CAST`, a double, an aggregate | keeps the digits of the long division (`1/3*3` is `1.0000`, `CAST(1/7 AS DOUBLE)` is `0.142857142`, `1/7 = 0.1429` is 0) | rounded to its scale first (`0.9999`, `0.1429`, 1) | `ms_round_dec`, `my_rd` (MySQL.v), `my_dec_to_scale` (ValueKit.v) | `Item_func_numhybrid::val_decimal` / `val_real`, `sql/item_func.cc` at `mysql-9.4.0` lines 1735-1745, 1817-1827; first in 9.3.0; 1,200 differing generated queries |
+| `AVG` | keeps its digits | keeps its digits | unchanged | probes (`AVG(y)*100000000`) |
+| `GROUP BY ... WITH ROLLUP` over no row | no row | the grand total row (`NULL, 0`) | the grand total row, for every dialect (`SqlFull.v`; `Test_Grouping.rollup_empty`) | `AggregateIterator::Read`, `sql/iterators/composite_iterators.cc` at `mysql-9.4.0` lines 270-279; first in 9.1.0; 342 differing generated queries |
+| `JSON_ARRAYAGG (x NULL ON NULL)` / `ABSENT ON NULL` | syntax error | accepted, the same as `JSON_ARRAYAGG (x)` / error 1235 (not supported) | `json_arrayagg` (the clause is not in the abstract syntax) | grammar, probes |
+| Functions added: `string_to_vector`, `to_vector`, `vector_to_string`, `from_vector`, `vector_dim`, `json_duality_object`, `etag`; removed: `version_with_update` | | | `VECTOR` type not modelled; `json_duality_object` only in a duality view (error 6484 elsewhere) | `docs/closeouts/MySQL94.md` |
+| Values of the 171 modelled functions and the aggregates | | identical: 0 differences of value over 47,166 calls (only some warnings differ) | unchanged | `results/functions-8.4.13-vs-9.4.0.txt` |
+| Keywords | `CUBE`, `QUALIFY`, `TABLESAMPLE` reserved | not reserved in `INFORMATION_SCHEMA.KEYWORDS`; `LIBRARY` reserved; `EXTERNAL`, `MANUAL`, `PARALLEL` no longer accepted as bare column aliases | lexical: decided before the model | probes |
+
+Two defects of 9.4.0 found by these runs are recorded in `docs/ENGINE_BUGS.md` (not modelled: the model gives the
+correct result): `INTERSECT` / `EXCEPT` match a non-NULL constant with a NULL operand (`SELECT 1 INTERSECT SELECT NULL`
+is `1`), and `WITH ROLLUP` over a `WHERE` which the optimizer finds impossible (`WHERE 1 = 0`) still returns no row.
+Both are correct on 8.4.13 and 9.7.4 for the first, on 9.7.4 for the second.
+
+SQLMRLab: the relations proved for MySQL 8.4 do not carry over by `dialect_refinement` (the records differ on the
+arithmetic of decimals); see SQLMRLab's `doc/design/mr-dialects.md`.
+
 ### Percona Server (4.5)
 
 Pinned to Percona Server for MySQL 8.0.43-34, the release of the ValScope paper (`Percona8_0_43` in `Versions.v`,
@@ -318,11 +347,12 @@ Not covered: the Oracle mode (the CE image has no Oracle tenant), accent folding
 `src/data/dialects/Versions.v` gives the release which introduced each construct (`introduced`), per family
 (PostgreSQL, MySQL, SQLite, MariaDB, TiDB, OceanBase, PolarDB-X), and `at_version d fam v` restricts a dialect to the constructs of
 version `v` (`at_version_sub`: a version never extends a dialect). Named versions: `MySQL57`, `MySQL80` (8.0.30),
-`MySQL84`, `PostgreSQL12`, `PostgreSQL17`, `SQLite3_24`, `SQLite3_45`, `MariaDB10_4`, `MariaDB10_6`, `MariaDB12_0`,
-`TiDB4`, `TiDB8_5`, `OceanBase4_4_2` (4.4.2.1, MySQL mode; `LATERAL` from 4.2.2 by the 4.4.2 documentation),
-`PolarDBX5_4_19`.
-Only the acceptance of constructs depends on the version; the values of functions are those of the latest
-version (a function added in a release is accepted by earlier ones). Tests: `src/testing/Test_Versions.v`.
+`MySQL84`, `MySQL94`, `PostgreSQL12`, `PostgreSQL17`, `SQLite3_24`, `SQLite3_45`, `MariaDB10_4`, `MariaDB10_6`,
+`MariaDB12_0`, `TiDB4`, `TiDB8_5`, `OceanBase4_4_2` (4.4.2.1, MySQL mode; `LATERAL` from 4.2.2 by the 4.4.2
+documentation), `PolarDBX5_4_19`.
+Within a record only the acceptance of constructs depends on the version; the values of functions are those of the
+latest version (a function added in a release is accepted by earlier ones). `MySQL94` restricts its own record,
+`MySQL_9_4`, which differs from `MySQL` in values (the decimal rounding of MySQL 9.3). Tests: `src/testing/Test_Versions.v`.
 
 ## OceanBase Oracle mode (closeout, TODO 4.9)
 

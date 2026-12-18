@@ -34,6 +34,7 @@ Definition default_versions (engine : string) : string :=
   match engine with
   | "PostgreSQL" => "PostgreSQL 16.4 on x86_64-pc-linux-gnu, compiled by gcc, 64-bit"
   | "MySQL" => "8.0.36"
+  | "MySQL 9.4" => "9.4.0"
   | "Percona Server for MySQL" => "8.0.43-34"
   | "PolarDB for MySQL" => "8.0.18"
   (* the compute node of PolarDB-X ([SELECT VERSION ()] on [polardbx/polardb-x], 2026-12-18) *)

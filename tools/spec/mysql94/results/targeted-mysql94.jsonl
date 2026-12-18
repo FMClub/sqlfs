@@ -1,0 +1,140 @@
+{"q": "SET NAMES utf8mb4;", "rows": [], "warn": []}
+{"q": "CREATE DATABASE IF NOT EXISTS p;", "rows": [], "warn": ["1007"]}
+{"q": "USE p;", "rows": [], "warn": []}
+{"q": "DROP TABLE IF EXISTS t;", "rows": [], "warn": []}
+{"q": "CREATE TABLE t (g INT, x INT);", "rows": [], "warn": []}
+{"q": "INSERT INTO t VALUES (1,1),(1,NULL),(1,2),(2,NULL),(3,NULL),(3,NULL);", "rows": [], "warn": []}
+{"q": "SELECT 'jaa_default', g, JSON_ARRAYAGG(x) FROM t GROUP BY g ORDER BY g;", "rows": [["jaa_default", "1", "[1, null, 2]"], ["jaa_default", "2", "[null]"], ["jaa_default", "3", "[null, null]"]], "types": [253, 3, 245], "warn": []}
+{"q": "SELECT 'jaa_null_on_null', g, JSON_ARRAYAGG(x NULL ON NULL) FROM t GROUP BY g ORDER BY g;", "rows": [["jaa_null_on_null", "1", "[1, null, 2]"], ["jaa_null_on_null", "2", "[null]"], ["jaa_null_on_null", "3", "[null, null]"]], "types": [253, 3, 245], "warn": []}
+{"q": "SELECT 'jaa_absent', g, JSON_ARRAYAGG(x ABSENT ON NULL) FROM t GROUP BY g ORDER BY g;", "err": 1235, "msg": "This version of MySQL doesn't yet support 'JSON constructor null clause ABSENT ON NULL in JSON_ARRAYAGG'"}
+{"q": "SELECT 'jaa_absent_empty', JSON_ARRAYAGG(x ABSENT ON NULL) FROM t WHERE g > 9;", "err": 1235, "msg": "This version of MySQL doesn't yet support 'JSON constructor null clause ABSENT ON NULL in JSON_ARRAYAGG'"}
+{"q": "SELECT 'jaa_absent_window', g, x, JSON_ARRAYAGG(x ABSENT ON NULL) OVER (PARTITION BY g ORDER BY x ROWS UNBOUNDED PRECEDING) FROM t ORDER BY g, x;", "err": 1235, "msg": "This version of MySQL doesn't yet support 'JSON constructor null clause ABSENT ON NULL in JSON_ARRAYAGG'"}
+{"q": "SELECT 'jaa_absent_distinct', JSON_ARRAYAGG(DISTINCT x ABSENT ON NULL) FROM t;", "err": 1064, "msg": "You have an error in your SQL syntax; check the manual that corresponds to your MySQL server version for the right syntax to use near 'DISTINCT x ABSENT ON NULL) FROM t' at line 1"}
+{"q": "SELECT 'jo_absent', JSON_OBJECT('a', NULL ABSENT ON NULL);", "err": 1064, "msg": "You have an error in your SQL syntax; check the manual that corresponds to your MySQL server version for the right syntax to use near 'ON NULL)' at line 1"}
+{"q": "SELECT 'ja_absent', JSON_ARRAY(1, NULL ABSENT ON NULL);", "err": 1064, "msg": "You have an error in your SQL syntax; check the manual that corresponds to your MySQL server version for the right syntax to use near 'ON NULL)' at line 1"}
+{"q": "SELECT 'joa_absent', JSON_OBJECTAGG(g, x ABSENT ON NULL) FROM t;", "err": 1064, "msg": "You have an error in your SQL syntax; check the manual that corresponds to your MySQL server version for the right syntax to use near 'ABSENT ON NULL) FROM t' at line 1"}
+{"q": "SELECT 'vec1', VECTOR_TO_STRING(STRING_TO_VECTOR('[1,2,3]'));", "rows": [["vec1", "[1.00000e+00,2.00000e+00,3.00000e+00]"]], "types": [253, 250], "warn": []}
+{"q": "SELECT 'vec2', VECTOR_DIM(TO_VECTOR('[1.5, 2]'));", "rows": [["vec2", "2"]], "types": [253, 8], "warn": []}
+{"q": "SELECT 'vec3', HEX(STRING_TO_VECTOR('[1]'));", "rows": [["vec3", "0000803F"]], "types": [253, 250], "warn": []}
+{"q": "SELECT 'vec4', CAST('[1]' AS VECTOR);", "err": 1064, "msg": "You have an error in your SQL syntax; check the manual that corresponds to your MySQL server version for the right syntax to use near 'VECTOR)' at line 1"}
+{"q": "SELECT 'vec5', STRING_TO_VECTOR('[1,2]') = STRING_TO_VECTOR('[1,2]');", "rows": [["vec5", "1"]], "types": [253, 8], "warn": []}
+{"q": "SELECT 'vec6', DISTANCE(STRING_TO_VECTOR('[1,2]'), STRING_TO_VECTOR('[1,3]'), 'EUCLIDEAN');", "err": 1305, "msg": "FUNCTION p.DISTANCE does not exist"}
+{"q": "SELECT 'md5', MD5('a'), SHA1('a'), SHA('a');", "rows": [["md5", "0cc175b9c0f1b6a831c399e269772661", "86f7e437faa5a7fce15d1ddcb9eaeaea377667b8", "86f7e437faa5a7fce15d1ddcb9eaeaea377667b8"]], "types": [253, 253, 253, 253], "warn": ["1287", "1287", "1287"]}
+{"q": "SELECT 'kw_cube', cube FROM (SELECT 1 AS cube) d;", "err": 1064, "msg": "You have an error in your SQL syntax; check the manual that corresponds to your MySQL server version for the right syntax to use near 'cube FROM (SELECT 1 AS cube) d' at line 1"}
+{"q": "SELECT 'kw_qualify', qualify FROM (SELECT 1 AS qualify) d;", "err": 1064, "msg": "You have an error in your SQL syntax; check the manual that corresponds to your MySQL server version for the right syntax to use near 'qualify FROM (SELECT 1 AS qualify) d' at line 1"}
+{"q": "SELECT 'kw_tablesample', tablesample FROM (SELECT 1 AS tablesample) d;", "err": 1064, "msg": "You have an error in your SQL syntax; check the manual that corresponds to your MySQL server version for the right syntax to use near 'tablesample FROM (SELECT 1 AS tablesample) d' at line 1"}
+{"q": "SELECT 'kw_library', library FROM (SELECT 1 AS library) d;", "err": 1064, "msg": "You have an error in your SQL syntax; check the manual that corresponds to your MySQL server version for the right syntax to use near 'library FROM (SELECT 1 AS library) d' at line 1"}
+{"q": "SELECT 'kw_absent', absent FROM (SELECT 1 AS absent) d;", "rows": [["kw_absent", "1"]], "types": [253, 3], "warn": []}
+{"q": "SELECT 'kw_vector', vector FROM (SELECT 1 AS vector) d;", "rows": [["kw_vector", "1"]], "types": [253, 3], "warn": []}
+{"q": "SELECT 'kw_external', external FROM (SELECT 1 AS external) d;", "err": 1064, "msg": "You have an error in your SQL syntax; check the manual that corresponds to your MySQL server version for the right syntax to use near 'external FROM (SELECT 1 AS external) d' at line 1"}
+{"q": "SELECT 'kw_manual', manual FROM (SELECT 1 AS manual) d;", "err": 1064, "msg": "You have an error in your SQL syntax; check the manual that corresponds to your MySQL server version for the right syntax to use near 'manual FROM (SELECT 1 AS manual) d' at line 1"}
+{"q": "SELECT 'kw_parallel', parallel FROM (SELECT 1 AS parallel) d;", "err": 1064, "msg": "You have an error in your SQL syntax; check the manual that corresponds to your MySQL server version for the right syntax to use near 'parallel FROM (SELECT 1 AS parallel) d' at line 1"}
+{"q": "SELECT 'cube_grp', g, count(*) FROM t GROUP BY CUBE(g);", "err": 3889, "msg": "Secondary engine operation failed. Reason: \"You have not defined the secondary engine for at least one of the query tables [p.t].\"."}
+{"q": "SELECT 'qualify', g FROM t QUALIFY row_number() over () = 1;", "err": 6037, "msg": "'QUALIFY clause' can be used only if the hypergraph optimizer is enabled."}
+{"q": "SELECT 'jdo', JSON_DUALITY_OBJECT('a': 1);", "err": 6484, "msg": "JSON_DUALITY_OBJECT() can only be used to define a JSON duality view."}
+{"q": "SELECT 'vwu', VERSION_WITH_UPDATE() IS NOT NULL;", "err": 1305, "msg": "FUNCTION p.VERSION_WITH_UPDATE does not exist"}
+{"q": "SELECT 'cri', CURRENT_ROLE_IN('x');", "err": 1305, "msg": "FUNCTION p.CURRENT_ROLE_IN does not exist"}
+{"q": "CREATE DATABASE IF NOT EXISTS r;", "rows": [], "warn": ["1007"]}
+{"q": "USE r;", "rows": [], "warn": []}
+{"q": "DROP TABLE IF EXISTS t;", "rows": [], "warn": []}
+{"q": "CREATE TABLE t (a INT, b INT);", "rows": [], "warn": []}
+{"q": "SELECT a, count(*), sum(b) FROM t GROUP BY a WITH ROLLUP;", "rows": [[null, "0", null]], "types": [3, 8, 246], "warn": []}
+{"q": "SELECT a, b, count(*) FROM t GROUP BY a, b WITH ROLLUP;", "rows": [[null, null, "0"]], "types": [3, 3, 8], "warn": []}
+{"q": "SELECT count(*) FROM t GROUP BY a WITH ROLLUP;", "rows": [["0"]], "types": [8], "warn": []}
+{"q": "SELECT a, count(*) FROM (SELECT 1 a FROM dual WHERE false) d GROUP BY a WITH ROLLUP;", "rows": [], "types": [3, 8], "warn": []}
+{"q": "SELECT a, count(*) FROM t GROUP BY a WITH ROLLUP HAVING count(*) > 0;", "rows": [], "types": [3, 8], "warn": []}
+{"q": "SELECT a, GROUPING(a), count(*) FROM t GROUP BY a WITH ROLLUP ORDER BY a;", "rows": [[null, "1", "0"]], "types": [8, 8, 8], "warn": []}
+{"q": "INSERT INTO t VALUES (1, 2), (NULL, 3);", "rows": [], "warn": []}
+{"q": "SELECT a, count(*), sum(b) FROM t WHERE a > 5 GROUP BY a WITH ROLLUP;", "rows": [[null, "0", null]], "types": [3, 8, 246], "warn": []}
+{"q": "SELECT a, count(*), sum(b) FROM t GROUP BY a WITH ROLLUP;", "rows": [[null, "1", "3"], ["1", "1", "2"], [null, "2", "5"]], "types": [3, 8, 246], "warn": []}
+{"q": "SELECT 1 INTERSECT SELECT NULL;", "rows": [["1"]], "types": [8], "warn": []}
+{"q": "SELECT 1 EXCEPT SELECT NULL;", "rows": [], "types": [8], "warn": []}
+{"q": "SELECT 1 AS x FROM t INTERSECT SELECT NULL FROM t;", "rows": [["1"]], "types": [8], "warn": []}
+{"q": "SELECT 1 AS x FROM t EXCEPT SELECT CAST(NULL AS SIGNED) FROM t;", "rows": [], "types": [8], "warn": []}
+{"q": "SELECT a FROM t INTERSECT SELECT CAST(NULL AS SIGNED) FROM t;", "rows": [[null]], "types": [8], "warn": []}
+{"q": "SELECT 1 AS x FROM t INTERSECT SELECT b + NULL FROM t;", "rows": [["1"]], "types": [5], "warn": []}
+{"q": "SELECT 1 AS x FROM t INTERSECT SELECT b FROM t WHERE a IS NULL;", "rows": [], "types": [8], "warn": []}
+{"q": "SELECT 3 AS x FROM t INTERSECT SELECT 3 + NULL FROM t;", "rows": [["3"]], "types": [5], "warn": []}
+{"q": "SELECT 3 AS x FROM t INTERSECT ALL SELECT NULL FROM t;", "rows": [["3"], ["3"]], "types": [8], "warn": []}
+{"q": "SELECT 3 AS x FROM t UNION SELECT NULL FROM t;", "rows": [["3"], [null]], "types": [8], "warn": []}
+{"q": "SELECT x FROM (SELECT 1 AS x FROM t) d INTERSECT SELECT NULL FROM t;", "rows": [["1"]], "types": [8], "warn": []}
+{"q": "SELECT 1 FROM t INTERSECT SELECT NULL FROM t WHERE false;", "rows": [], "types": [8], "warn": []}
+{"q": "SELECT CAST(1/7 AS DOUBLE), CAST(2/3 AS DOUBLE), CAST(1/7 AS FLOAT), 1/7 + 0e0, CAST(1/7 AS DECIMAL(20,10)), CAST(1/7 AS CHAR);", "rows": [["0.1429", "0.6667", "0.1429", "0.1429", "0.1429000000", "0.1429"]], "types": [5, 5, 4, 5, 246, 253], "warn": []}
+{"q": "SELECT CAST(a/7 AS DOUBLE), a/7 + 0e0, a/7 * 1e0, CAST(a/7 AS DECIMAL(20,10)) FROM t WHERE a = 1;", "rows": [["0.1429", "0.1429", "0.1429", "0.1429000000"]], "types": [5, 5, 5, 246], "warn": []}
+{"q": "SELECT CAST(b/3 AS DOUBLE), ROUND(b/3, 8), b/3 FROM t;", "rows": [["0.6667", "0.6667", "0.6667"], ["1", "1.0000", "1.0000"]], "types": [5, 246, 246], "warn": []}
+{"q": "SET div_precision_increment = 8;", "rows": [], "warn": []}
+{"q": "SELECT CAST(1/7 AS DOUBLE), CAST(b/7 AS DOUBLE) FROM t;", "rows": [["0.14285714", "0.28571429"], ["0.14285714", "0.42857143"]], "types": [5, 5], "warn": []}
+{"q": "SELECT 1/3*3, 1/3+1/3+1/3, 1/7 = 0.1429, 1/7 = 0.142857142, 1/7 > 0.14285, (1/7)*7, 2/3*3;", "rows": [["0.99999999", "0.99999999", "0", "0", "1", "0.99999998", "2.00000001"]], "types": [246, 246, 8, 8, 8, 246, 246], "warn": []}
+{"q": "SELECT 1/7/3, (1/7)/(1/7), 10/3 - 3.3333, floor(1/3*3), round(2/3, 6), truncate(2/3, 6), ceil(1/3*3);", "rows": [["0.0476190466666667", "1.0000000000000000", "0.00003333", "0", "0.666667", "0.666666", "1"]], "types": [246, 246, 246, 8, 246, 246, 8], "warn": []}
+{"q": "SELECT CAST(AVG(x) AS DOUBLE), AVG(x)*3, AVG(x) = 0.3333 FROM (SELECT 0 x UNION ALL SELECT 0 UNION ALL SELECT 1) d;", "rows": [["0.3333333333333333", "1.00000000", "0"]], "types": [5, 246, 8], "warn": []}
+{"q": "SELECT SUM(x/3), SUM(x/3)*1e0, MAX(x/3)*3 FROM (SELECT 1 x UNION ALL SELECT 1 UNION ALL SELECT 1) d;", "rows": [["0.99999999", "0.99999999", "0.99999999"]], "types": [246, 5, 246], "warn": []}
+{"q": "SELECT x/3 AS q, count(*) FROM (SELECT 1 x UNION ALL SELECT 1) d GROUP BY q;", "rows": [["0.33333333", "2"]], "types": [246, 8], "warn": []}
+{"q": "SELECT DISTINCT x/3 * 3 FROM (SELECT 1 x UNION ALL SELECT 1) d;", "rows": [["0.99999999"]], "types": [246], "warn": []}
+{"q": "SELECT 1/3 IN (0.3333), concat(1/3), -(1/3)*3, abs(1/3)*3, 1/3 * 1.000000000;", "rows": [["0", "0.33333333", "-0.99999999", "0.99999999", "0.33333333000000000"]], "types": [8, 253, 246, 246, 246], "warn": []}
+{"q": "SELECT 1.0/3*3, 1.00000/3*3, 5 DIV (1/3), 1 % (1/3), mod(1, 1/3);", "rows": [["0.999999999", "0.9999999999999", "15", "0.00000001", "0.00000001"]], "types": [246, 246, 8, 246, 246], "warn": []}
+{"q": "SELECT CAST(1/3 AS DECIMAL(30,20)), CAST(1/3 AS SIGNED), 1/3 + '0', 1/3 < 1/3 + 0.00001;", "rows": [["0.33333333000000000000", "0", "0.33333333", "1"]], "types": [246, 8, 5, 8], "warn": []}
+{"q": "CREATE DATABASE IF NOT EXISTS r;", "rows": [], "warn": ["1007"]}
+{"q": "USE r;", "rows": [], "warn": []}
+{"q": "DROP TABLE IF EXISTS t;", "rows": [], "warn": []}
+{"q": "CREATE TABLE t (a INT, b INT);", "rows": [], "warn": []}
+{"q": "SELECT a, count(*) FROM t GROUP BY a WITH ROLLUP;", "rows": [[null, "0"]], "types": [3, 8], "warn": []}
+{"q": "SELECT a, count(*) FROM t WHERE 1 = 0 GROUP BY a WITH ROLLUP;", "rows": [], "types": [3, 8], "warn": []}
+{"q": "SELECT a, count(*) FROM (SELECT 1 a FROM dual WHERE false) d GROUP BY a WITH ROLLUP;", "rows": [], "types": [3, 8], "warn": []}
+{"q": "SELECT a, count(*) FROM t WHERE a > 5 GROUP BY a WITH ROLLUP;", "rows": [[null, "0"]], "types": [3, 8], "warn": []}
+{"q": "INSERT INTO t VALUES (1, 2), (NULL, 3);", "rows": [], "warn": []}
+{"q": "SELECT a, count(*) FROM t WHERE a > 5 GROUP BY a WITH ROLLUP;", "rows": [[null, "0"]], "types": [3, 8], "warn": []}
+{"q": "SELECT a, count(*) FROM t WHERE 1 = 0 GROUP BY a WITH ROLLUP;", "rows": [], "types": [3, 8], "warn": []}
+{"q": "SELECT a, count(*) FROM t WHERE a > 5 AND 1 = 0 GROUP BY a WITH ROLLUP;", "rows": [], "types": [3, 8], "warn": []}
+{"q": "SELECT count(*) FROM t WHERE 1 = 0;", "rows": [["0"]], "types": [8], "warn": []}
+{"q": "SELECT 1 INTERSECT SELECT NULL;", "rows": [["1"]], "types": [8], "warn": []}
+{"q": "SELECT 1 EXCEPT SELECT NULL;", "rows": [], "types": [8], "warn": []}
+{"q": "SELECT NULL INTERSECT SELECT 1;", "rows": [], "types": [8], "warn": []}
+{"q": "SELECT 1 INTERSECT SELECT CAST(NULL AS SIGNED);", "rows": [["1"]], "types": [8], "warn": []}
+{"q": "SELECT 'a' INTERSECT SELECT NULL;", "rows": [["a"]], "types": [253], "warn": []}
+{"q": "SELECT 1 AS x FROM t INTERSECT SELECT NULL FROM t;", "rows": [["1"]], "types": [8], "warn": []}
+{"q": "SELECT b FROM t INTERSECT SELECT NULL FROM t;", "rows": [], "types": [3], "warn": []}
+{"q": "SELECT b FROM t EXCEPT SELECT b + NULL FROM t;", "rows": [["2"], ["3"]], "types": [5], "warn": []}
+{"q": "SELECT 2 INTERSECT SELECT b + NULL FROM t;", "rows": [["2"]], "types": [5], "warn": []}
+{"q": "SELECT 0 INTERSECT SELECT NULL;", "rows": [["0"]], "types": [8], "warn": []}
+{"q": "SELECT 1 UNION SELECT NULL;", "rows": [["1"], [null]], "types": [8], "warn": []}
+{"q": "SELECT 1 INTERSECT DISTINCT SELECT NULL;", "rows": [["1"]], "types": [8], "warn": []}
+{"q": "SET SESSION optimizer_switch = 'hash_set_operations=off';", "rows": [], "warn": []}
+{"q": "SELECT 1 INTERSECT SELECT NULL;", "rows": [["1"]], "types": [8], "warn": []}
+{"q": "SELECT b FROM t INTERSECT SELECT NULL FROM t;", "rows": [], "types": [3], "warn": []}
+{"q": "SELECT 1/3*3, CAST(1/7 AS DOUBLE);", "rows": [["0.99999999", "0.14285714"]], "types": [246, 5], "warn": []}
+{"q": "SELECT AVG(x)*3*1e0, (AVG(x)+0)*1e0, (-AVG(x))*1e0, ABS(AVG(x))*1e0, AVG(x)*1e0, CAST(AVG(x)*3 AS DECIMAL(20,12)), CAST(AVG(x) + 0 AS DECIMAL(20,12)) FROM (SELECT 0 x UNION ALL SELECT 0 UNION ALL SELECT 1) d;", "rows": [["1", "0.33333333", "-0.33333333", "0.33333333", "0.3333333333333333", "1.000000000000", "0.333333330000"]], "types": [5, 5, 5, 5, 5, 246, 246], "warn": []}
+{"q": "SELECT CAST(AVG(x) AS DECIMAL(20,12)), AVG(x) = 0.3333, AVG(x) + 0 = 0.3333, -AVG(x) = -0.3333 FROM (SELECT 0 x UNION ALL SELECT 0 UNION ALL SELECT 1) d;", "rows": [["0.333333333000", "0", "0", "0"]], "types": [246, 8, 8, 8], "warn": []}
+{"q": "SELECT 0.1234567890123456789012345678 * 0.1234567890123456789012345678, (0.1234567890123456789012345678 * 0.1234567890123456789012345678) * 1e0;", "rows": [["0.015241578753238836750495351540", "0.015241578753238836"]], "types": [246, 5], "warn": []}
+{"q": "SELECT CAST(0.1234567890123456789012345678 * 0.1234567890123456789012345678 AS DECIMAL(65,30)) * 1e20;", "rows": [["1.5241578753238835e18"]], "types": [5], "warn": []}
+{"q": "SELECT MOD(AVG(x), 1) * 1e0, ROUND(AVG(x), 6), TRUNCATE(AVG(x), 6), FLOOR(AVG(x) * 3), CEIL(AVG(x) * 3) FROM (SELECT 0 x UNION ALL SELECT 0 UNION ALL SELECT 1) d;", "rows": [["0.33333333", "0.333333", "0.333333", "1", "1"]], "types": [5, 246, 246, 246, 246], "warn": []}
+{"q": "SELECT x / 3 * 1e0, x / 3 FROM (SELECT 1 x) d;", "rows": [["0.33333333", "0.33333333"]], "types": [5, 246], "warn": []}
+{"q": "SELECT SUM(x) / 3 * 1e0, AVG(x) / 1 * 1e0 FROM (SELECT 0 x UNION ALL SELECT 0 UNION ALL SELECT 1) d;", "rows": [["0.33333333", "0.333333333"]], "types": [5, 5], "warn": []}
+{"q": "CREATE DATABASE IF NOT EXISTS m;", "rows": [], "warn": ["1007"]}
+{"q": "USE m;", "rows": [], "warn": []}
+{"q": "DROP TABLE IF EXISTS t, u;", "rows": [], "warn": []}
+{"q": "CREATE TABLE t (y INT);", "rows": [], "warn": []}
+{"q": "INSERT INTO t VALUES (-1),(0),(0);", "rows": [], "warn": []}
+{"q": "CREATE TABLE u (x INT);", "rows": [], "warn": []}
+{"q": "INSERT INTO u VALUES (1),(2),(-1),(3);", "rows": [], "warn": []}
+{"q": "SELECT a*100000000 FROM (SELECT AVG(y) a FROM t) d;", "rows": [["-33333333.00000000"]], "types": [246], "warn": []}
+{"q": "SELECT a*100000000 FROM (SELECT y/3 a FROM t WHERE y = -1) d;", "rows": [["-33333333.00000000"]], "types": [246], "warn": []}
+{"q": "SELECT a*100000000 FROM (SELECT DISTINCT y/3 a FROM t WHERE y = -1) d;", "rows": [["-33333333.00000000"]], "types": [246], "warn": []}
+{"q": "SELECT a*100000000 FROM (SELECT y/3 a FROM t WHERE y = -1 LIMIT 5) d;", "rows": [["-33333333.00000000"]], "types": [246], "warn": []}
+{"q": "SELECT a*100000000 FROM (SELECT y/3 a FROM t WHERE y = -1 UNION ALL SELECT 0) d;", "rows": [["-33333333.00000000"], ["0.00000000"]], "types": [246], "warn": []}
+{"q": "SELECT a*100000000 FROM (SELECT 1/3 a UNION ALL SELECT 0.500000) d;", "rows": [["33333333.00000000"], ["50000000.00000000"]], "types": [246], "warn": []}
+{"q": "SELECT a*100000000, r FROM (SELECT y/3 a, ROW_NUMBER() OVER () r FROM t WHERE y = -1) d;", "rows": [["-33333333.00000000", "1"]], "types": [246, 8], "warn": []}
+{"q": "SELECT a*100000000 FROM (SELECT y/3 a FROM t WHERE y = -1 GROUP BY y) d;", "rows": [["-33333333.00000000"]], "types": [246], "warn": []}
+{"q": "SELECT a*100000000 FROM (SELECT y/3 a FROM t WHERE y = -1 HAVING a < 0) d;", "rows": [["-33333333.00000000"]], "types": [246], "warn": []}
+{"q": "SELECT a*100000000 FROM (SELECT -1/3 a) d;", "rows": [["-33333333.00000000"]], "types": [246], "warn": []}
+{"q": "SELECT a*100000000 FROM (SELECT y/3 a FROM t WHERE y = -1 ORDER BY y) d;", "rows": [["-33333333.00000000"]], "types": [246], "warn": []}
+{"q": "SELECT a*100000000 FROM (SELECT a FROM (SELECT AVG(y) a FROM t) d0) d;", "rows": [["-33333333.00000000"]], "types": [246], "warn": []}
+{"q": "SELECT a/7 FROM (SELECT AVG(y) a FROM t) d;", "rows": [["-0.0476190471428571"]], "types": [246], "warn": []}
+{"q": "SELECT x, a*100000000 FROM (SELECT x, x/20000 a FROM u LIMIT 9) d;", "rows": [["1", "5000.00000000"], ["2", "10000.00000000"], ["-1", "-5000.00000000"], ["3", "15000.00000000"]], "types": [3, 246], "warn": []}
+{"q": "WITH c AS (SELECT y/3 a FROM t WHERE y = -1) SELECT a*100000000 FROM c;", "rows": [["-33333333.00000000"]], "types": [246], "warn": []}
+{"q": "WITH c AS (SELECT AVG(y) a FROM t) SELECT c1.a*100000000, c2.a*100000000 FROM c c1, c c2;", "rows": [["-33333333.00000000", "-33333333.00000000"]], "types": [246, 246], "warn": []}
+{"q": "WITH RECURSIVE c(a, n) AS (SELECT y/3, 1 FROM t WHERE y = -1 UNION ALL SELECT a, n+1 FROM c WHERE n < 2) SELECT a*100000000, n FROM c;", "rows": [["-33333333.00000000", "1"], ["-33333333.00000000", "2"]], "types": [246, 8], "warn": []}
+{"q": "SELECT a*100000000 FROM (SELECT y/3 a, (SELECT MAX(x) FROM u) b FROM t WHERE y = -1) d;", "rows": [["-33333333.00000000"]], "types": [246], "warn": []}
+{"q": "SELECT (SELECT y/3 FROM t WHERE y = -1 UNION ALL SELECT 7 ORDER BY 1 LIMIT 1)*100000000;", "rows": [["-33333333.00000000"]], "types": [246], "warn": []}
+{"q": "SELECT (SELECT y/3 FROM t WHERE y = -1 ORDER BY 1 LIMIT 1)*100000000;", "rows": [["-33333333.00000000"]], "types": [246], "warn": []}
+{"q": "SELECT a*100000000 FROM (SELECT y/3 a, (SELECT MAX(x) FROM u WHERE x > y) b FROM t WHERE y = -1) d;", "rows": [["-33333333.00000000"]], "types": [246], "warn": []}
+{"q": "SELECT a*100000000 FROM (SELECT y/3 a FROM t WHERE y = -1 ORDER BY (SELECT MAX(x) FROM u)) d;", "rows": [["-33333333.00000000"]], "types": [246], "warn": []}

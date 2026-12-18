@@ -32,3 +32,19 @@ The open TiDB issues (#40011 to #40018 without a decision) are not included.
 
 Making the replay possible needed: the composite interval units (`DAY_HOUR`, ...), the mathematical functions and
 `DATE_ADD` in the translator, parenthesised set operations at the top of a statement, unnamed columns of derived tables.
+
+## Defects of MySQL 9.4.0 found while adding the record `MySQL94` (2026-12-18)
+
+Found by the differential runs of `tools/spec/mysql94/` (MySQL 8.4.13, 9.4.0 and 9.7.4 in Docker); not reported
+upstream, and not in `logic_bugs.json`, whose entries need a correct result stated by a fix or by the developers.
+The correct result here is that of SQL and of the two other releases; the model gives it.
+
+| Query | 9.4.0 | 8.4.13 | 9.7.4 | Model |
+|---|---|---|---|---|
+| `SELECT 1 INTERSECT SELECT NULL` (also `SELECT 1 AS x FROM t INTERSECT SELECT NULL FROM t`, `INTERSECT ALL`, with `hash_set_operations=off` too) | `1` | empty | empty | empty |
+| `SELECT 1 EXCEPT SELECT NULL` | empty | `1` | `1` | `1` |
+| `SELECT a, COUNT(*) FROM t WHERE 1 = 0 GROUP BY a WITH ROLLUP` (an impossible `WHERE`; a `WHERE` false on every row gives the row) | no row | no row | `NULL, 0` | `NULL, 0` |
+
+The first two compare a non-NULL constant of one operand with a NULL of the other as equal; a NULL column of a table
+is not affected (`SELECT b FROM t INTERSECT SELECT NULL FROM t` is empty with `b` not NULL). Recorded outputs:
+`tools/spec/mysql94/results/targeted-mysql*.jsonl`.
