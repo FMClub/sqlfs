@@ -11,6 +11,8 @@ left out (the errors are not compared).
   tools/spec/live_diff.py --engine postgresql --pg-host SOCKET_DIR --lib LIBDIR --n 300 --seed 1 --out DIR
   tools/spec/live_diff.py --engine sqlite --lib LIBDIR --n 300 --seed 1 --out DIR
   tools/spec/live_diff.py --engine mariadb --lib LIBDIR --n 300 --seed 1 --out DIR   (a server on the default socket)
+  tools/spec/live_diff.py --engine oceanbase --host 127.0.0.1 --port 2881 --user root@test --lib LIBDIR --n 300 \
+      --seed 1 --out DIR   (a MySQL tenant of OceanBase, through its MySQL protocol)
 """
 import argparse
 import random
@@ -41,7 +43,8 @@ class Gen:
         if k < 0.5:
             return self.int_lit()
         if k < 0.6:
-            return {'sqlite': 'NULL', 'mariadb': 'CAST(NULL AS SIGNED)'}.get(self.engine, 'CAST(NULL AS INT)')
+            return {'sqlite': 'NULL', 'mariadb': 'CAST(NULL AS SIGNED)',
+                    'oceanbase': 'CAST(NULL AS SIGNED)'}.get(self.engine, 'CAST(NULL AS INT)')
         if k < 0.85:
             op = self.r.choice(['+', '-', '*'])
             return '(%s %s %s)' % (self.iexpr(cols, d + 1), op, self.iexpr(cols, d + 1))
@@ -95,6 +98,8 @@ class Gen:
             ops = ['UNION', 'UNION ALL', 'INTERSECT', 'EXCEPT']
             if self.engine == 'postgresql':
                 ops += ['INTERSECT ALL', 'EXCEPT ALL']
+            if self.engine == 'oceanbase':
+                ops += ['MINUS']
             return 'SELECT %s AS x FROM t1 WHERE %s %s SELECT %s AS x FROM t2 WHERE %s' % (
                 self.iexpr(t1), self.cond(t1), self.r.choice(ops), self.iexpr(['a', 'd']), self.cond(['a', 'd']))
         if k < 0.93:
@@ -141,6 +146,26 @@ def run_maria(db, sql):
         con.close()
 
 
+def run_mysql_tcp(a, db, sql):
+    """the rows of a query on a server of the MySQL protocol over TCP (OceanBase); the values as the server sends
+    them"""
+    import pymysql
+    conv = {k: v for k, v in pymysql.converters.conversions.items() if not isinstance(k, int)}
+    con = pymysql.connect(host=a.host, port=a.port, user=a.user, database=db, conv=conv, charset='utf8mb4',
+                          autocommit=True)
+    try:
+        cur = con.cursor()
+        cur.execute(sql)
+        if cur.description is None:
+            return 0, []
+        return len(cur.description), [['NULL' if v is None else v.decode() if isinstance(v, bytes) else str(v)
+                                       for v in row] for row in cur.fetchall()]
+    except pymysql.MySQLError:
+        return None
+    finally:
+        con.close()
+
+
 def text_sqlite(v):
     if v is None:
         return 'NULL'
@@ -149,8 +174,11 @@ def text_sqlite(v):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--engine', choices=['postgresql', 'sqlite', 'mariadb'], required=True)
+    ap.add_argument('--engine', choices=['postgresql', 'sqlite', 'mariadb', 'oceanbase'], required=True)
     ap.add_argument('--pg-host')
+    ap.add_argument('--host', default='127.0.0.1')
+    ap.add_argument('--port', type=int, default=2881)
+    ap.add_argument('--user', default='root@test')
     ap.add_argument('--lib', required=True)
     ap.add_argument('--n', type=int, default=200)
     ap.add_argument('--seed', type=int, default=1)
@@ -161,7 +189,8 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     rnd = random.Random(a.seed)
     g = Gen(rnd, a.engine)
-    dialect = {'postgresql': 'PostgreSQL', 'sqlite': 'SQLite', 'mariadb': 'MariaDB'}[a.engine]
+    dialect = {'postgresql': 'PostgreSQL', 'sqlite': 'SQLite', 'mariadb': 'MariaDB',
+               'oceanbase': 'OceanBaseMySQL'}[a.engine]
     files, rejected, total = [], 0, 0
     for rd in range(a.rounds):
         setup = g.tables()
@@ -181,6 +210,14 @@ def main():
                            check=True)
             for st in setup:
                 subprocess.run(['mariadb', '-u', 'root', db, '-e', st], check=True)
+        elif a.engine == 'oceanbase':
+            db = 'live%d' % rd
+            run_mysql_tcp(a, None, 'DROP DATABASE IF EXISTS %s' % db)
+            if run_mysql_tcp(a, None, 'CREATE DATABASE %s' % db) is None:
+                sys.exit('cannot create the database ' + db)
+            for st in setup:
+                if run_mysql_tcp(a, db, st) is None:
+                    sys.exit('setup failed: ' + st)
         else:
             con = sqlite3.connect(':memory:')
             for st in setup:
@@ -192,6 +229,8 @@ def main():
                 res = run_pg(a.pg_host, db, q)
             elif a.engine == 'mariadb':
                 res = run_maria(db, q)
+            elif a.engine == 'oceanbase':
+                res = run_mysql_tcp(a, db, q)
             else:
                 try:
                     cur = con.execute(q)

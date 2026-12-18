@@ -36,19 +36,30 @@ Import NullValues.
     - the grammar has [LATERAL] derived tables, [FULL [OUTER] JOIN], [INTERSECT], [EXCEPT] and
       [MINUS] (without [ALL]: [INTERSECT ALL] is a syntax error), [ROLLUP], [CUBE], [GROUPING SETS],
       [WITH RECURSIVE], [ROWS] and [RANGE] window frames (no [GROUPS]), but no [FILTER] clause on
-      aggregates, and [NULLS FIRST/LAST] only in the [ORDER BY] of [ARRAY_AGG]. *)
+      aggregates, and [NULLS FIRST/LAST] only in the [ORDER BY] of [ARRAY_AGG];
+    - unlike MySQL, [IGNORE NULLS] / [RESPECT NULLS] in [FIRST_VALUE], [LAST_VALUE], [NTH_VALUE], [LAG] and [LEAD],
+      and [FROM FIRST] / [FROM LAST] in [NTH_VALUE] ([opt_respect_or_ignore_nulls], [opt_from_first_or_last] of the
+      grammar; the pages [first_value], [nth-value] of the MySQL-mode functions of the 4.4.2 documentation).
+
+    The record is that of OceanBase CE 4.4.2.1 (the release of the ValScope paper; tag [v4.4.2_CE_BP1], commit
+    [8cf64ed], which the server reports as its build), checked on that server in Docker on 2026-12-18: every
+    construct of [SqlFull.feature] was run ([tools/spec/oceanbase/constructs.tsv], recorded answers in
+    [tools/spec/oceanbase/4.4.2.1/constructs.out]) and [src/testing/Test_OceanBase442.v] checks that this
+    function gives what the server accepts. The run corrected [F_Null_Treatment] and [F_From_Last], which the
+    record had as unsupported. *)
 
 Definition ob_my_supports (f : feature) : bool :=
   match f with
   | F_Frame_Groups | F_Filter_Agg | F_Nulls_Order | F_Intersect_All | F_Except_All
   | F_Fetch_Ties | F_Fetch_Percent
-  | F_Frame_Exclusion | F_Null_Treatment | F_From_Last | F_Rec_Aggregate | F_Group_Aggregate | F_Frame_Bounds | F_Ntile_Zero | F_Range_Offset_Keys => false
+  | F_Frame_Exclusion | F_Rec_Aggregate | F_Group_Aggregate | F_Frame_Bounds | F_Ntile_Zero | F_Range_Offset_Keys => false
   | _ => true
   end.
 
 (** The default session: [utf8mb4_general_ci] (PAD SPACE, case insensitive), [sql_mode] without
-    [ONLY_FULL_GROUP_BY] nor [PIPES_AS_CONCAT], [group_concat_max_len] = 1024
-    ([src/share/system_variable/ob_system_variable_init.json]). *)
+    [ONLY_FULL_GROUP_BY] nor [PIPES_AS_CONCAT], [div_precision_increment] = 4, [group_concat_max_len] = 1024
+    ([src/share/system_variable/ob_system_variable_init.json]); the same values are those of a new session of a
+    MySQL tenant of the 4.4.2.1 server ([tools/spec/oceanbase/4.4.2.1/server.txt]). *)
 Definition ob_my_default_session : my_session := mk_my_session true Coll_General_CI 4 false false 1024%N Eng_MySQL.
 
 Definition OceanBaseMySQL : vsem := mysql_vs ob_my_default_session "OceanBase (MySQL mode)" ob_my_supports.

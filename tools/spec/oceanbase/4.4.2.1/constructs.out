@@ -1,0 +1,58 @@
+id	feature	accepted	answer
+right_join	F_Right_Join	yes	NULL 2
+full_join	F_Full_Join	yes	NULL 2; 1 NULL
+full_outer_join	F_Full_Join	yes	1 1
+lateral	F_Lateral	yes	1 2
+lateral_join	F_Lateral	yes	1 2
+intersect	F_Intersect	yes	1
+except	F_Except	yes	NULL; 2
+minus	F_Except	yes	NULL; 2
+intersect_distinct	-	no	ERROR 1064: You have an error in your SQL syntax; check the manual that corresponds to your OceanBase version for the right syntax to use near 'DISTINCT SELECT 1' at line 1
+intersect_all	F_Intersect_All	no	ERROR 1064: You have an error in your SQL syntax; check the manual that corresponds to your OceanBase version for the right syntax to use near 'ALL SELECT 1' at line 1
+except_all	F_Except_All	no	ERROR 1064: You have an error in your SQL syntax; check the manual that corresponds to your OceanBase version for the right syntax to use near 'ALL SELECT 1' at line 1
+minus_all	F_Except_All	no	ERROR 1064: You have an error in your SQL syntax; check the manual that corresponds to your OceanBase version for the right syntax to use near 'ALL SELECT 1' at line 1
+window	F_Window	yes	2 NULL 1; 1 1 2; 1 2 3; NULL 3 4
+frame_rows	F_Window	yes	NULL NULL; 1 1; 2 3; 3 5
+frame_range	F_Window	yes	NULL NULL; 1 1; 2 3; 3 5
+frame_groups	F_Frame_Groups	no	ERROR 1064: You have an error in your SQL syntax; check the manual that corresponds to your OceanBase version for the right syntax to use near 'GROUPS BETWEEN 1 PRECEDING AND CURRENT ROW) FROM t' at line 1
+filter	F_Filter_Agg	no	ERROR 1064: You have an error in your SQL syntax; check the manual that corresponds to your OceanBase version for the right syntax to use near '(WHERE a = 1) FROM t' at line 1
+nulls_first	F_Nulls_Order	no	ERROR 1064: You have an error in your SQL syntax; check the manual that corresponds to your OceanBase version for the right syntax to use near 'NULLS FIRST' at line 1
+nulls_last	F_Nulls_Order	no	ERROR 1064: You have an error in your SQL syntax; check the manual that corresponds to your OceanBase version for the right syntax to use near 'NULLS LAST' at line 1
+any	F_Any_All	yes	1
+all	F_Any_All	yes	1
+some	F_Any_All	yes	1
+with	F_With	yes	4
+with_recursive	F_Recursive	yes	6
+grouping_sets	F_Grouping_Sets	yes	NULL 1; NULL 4; 1 2; 2 1
+rollup	F_Rollup	yes	NULL 1; NULL 4; 1 2; 2 1
+with_rollup	F_Rollup	yes	NULL 4; 1 2; 2 1; NULL 1
+cube	F_Cube	yes	NULL 1; NULL 4; 1 2; 2 1
+grouping_fun	F_Rollup	yes	NULL 1 4; 1 0 2; 2 0 1; NULL 0 1
+bare_column	F_Bare_Column	yes	2 NULL 1
+order_not_selected	F_Order_Not_Selected	yes	2; 1
+fetch_first	-	no	ERROR 1064: You have an error in your SQL syntax; check the manual that corresponds to your OceanBase version for the right syntax to use near 'FETCH FIRST 1 ROWS ONLY' at line 1
+offset_fetch	-	no	ERROR 1064: You have an error in your SQL syntax; check the manual that corresponds to your OceanBase version for the right syntax to use near 'OFFSET 1 ROWS FETCH NEXT 1 ROWS ONLY' at line 1
+fetch_ties	F_Fetch_Ties	no	ERROR 1064: You have an error in your SQL syntax; check the manual that corresponds to your OceanBase version for the right syntax to use near 'FETCH FIRST 1 ROWS WITH TIES' at line 1
+fetch_percent	F_Fetch_Percent	no	ERROR 1064: You have an error in your SQL syntax; check the manual that corresponds to your OceanBase version for the right syntax to use near 'FETCH FIRST 50 PERCENT ROWS ONLY' at line 1
+cond_value	F_Cond_Value	yes	2 1
+row_in	F_Row_In	yes	1
+frame_exclude	F_Frame_Exclusion	no	ERROR 1064: You have an error in your SQL syntax; check the manual that corresponds to your OceanBase version for the right syntax to use near 'EXCLUDE CURRENT ROW) FROM t' at line 1
+ignore_nulls	F_Null_Treatment	yes	NULL 3; 1 3; 1 3; 2 3
+respect_nulls	F_Null_Treatment	yes	NULL 3; 1 3; 1 3; 2 3
+lag_ignore_nulls	F_Null_Treatment	yes	NULL NULL; 1 3; 1 1; 2 2
+from_last	F_From_Last	yes	NULL 3; 1 2; 1 2; 2 NULL
+from_first	F_From_Last	yes	NULL 3; 1 3; 1 3; 2 3
+rec_aggregate	F_Rec_Aggregate	no	ERROR 3575: ORDER BY / LIMIT / SELECT DISTINCT / HAVING / WINDOW FUNCTION / GROUP BY in recursive query block of Common Table Expression not supported
+rec_group_by	F_Rec_Aggregate	no	ERROR 3575: ORDER BY / LIMIT / SELECT DISTINCT / HAVING / WINDOW FUNCTION / GROUP BY in recursive query block of Common Table Expression not supported
+group_aggregate	F_Group_Aggregate	no	ERROR 1111: Invalid use of group function
+frame_bounds	F_Frame_Bounds	no	ERROR 5561: Invalid use of window function
+frame_bounds_unb	F_Frame_Bounds	no	ERROR 1149: You have an error in your SQL syntax; check the manual that corresponds to your OceanBase version for the right syntax to use
+ntile_zero	F_Ntile_Zero	no	ERROR 1210: Invalid argument
+no_order_list	F_No_Order_List	yes	1 1; 1 1; 2 1; NULL 1
+no_order_list_lag	F_No_Order_List	yes	1 NULL; 1 1; 2 1; NULL 2
+range_offset_keys	F_Range_Offset_Keys	no	ERROR 5561: Invalid use of window function
+range_offset_nokey	F_Range_Offset_Keys	no	ERROR 3587: Window '<unnamed window>' with RANGE N PRECEDING/FOLLOWING frame requires exactly one ORDER BY expression of numeric or temporal type
+range_keys	F_Range_Keys	yes	NULL 3; 1 4; 1 6; 2 6
+range_keys_cur	F_Range_Keys	yes	NULL 6; 1 3; 1 2; 2 NULL
+values_row	-	yes	1 2; 3 4
+pipes	-	yes	0 1

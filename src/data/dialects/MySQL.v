@@ -276,7 +276,19 @@ Definition my_concat (l : list value) : value :=
   else Value_string (Some (fold_left (fun acc v => match text_of v with Some s => acc ++ s | None => acc end) 
                                      l EmptyString)).
 
-Definition my_skit : skit := mk_skit text_of z_arg (fun s => Value_string (Some s)) (Value_string None).
+(** An integer argument: a string gives the integer which it starts with ([my_int_prefix]: the digits after the
+    sign, so ['12.5'] is 12 and ['1e2'] is 1; [val_int] of a string), a number is rounded ([z_arg]: [2.6] is 3).
+    Recorded on MySQL 8.4.13, MariaDB 12.0.2, TiDB 8.5.3 and OceanBase CE 4.4.2.1 (MySQL mode) on 2026-12-18:
+    [CAST('12.5' AS SIGNED)] is 12, [CAST('1e2' AS SIGNED)] is 1, [CAST('-2.9' AS SIGNED)] is -2,
+    [repeat('x', '2.6')] is ['xx'] and [repeat('x', 2.6)] is ['xxx'] in the four
+    ([tools/spec/oceanbase/4.4.2.1/values.result]). *)
+Definition my_z_arg (v : value) : option Z :=
+  match v with
+  | Value_string (Some t) => Some (my_int_prefix t)
+  | _ => z_arg v
+  end.
+
+Definition my_skit : skit := mk_skit text_of my_z_arg (fun s => Value_string (Some s)) (Value_string None).
 
 (** [LPAD] / [RPAD] with an empty padding, to a length beyond the string: the string in MySQL 8.0
     ([lpad.result]), NULL in MariaDB ([Item_func_lpad]: [goto err]), the empty string in TiDB
@@ -404,12 +416,12 @@ Definition my_concat_ws (l : list value) : value :=
 Definition my_substring (l : list value) : value :=
   match l with
   | s :: p :: nil => 
-    match text_of s, z_arg p with
+    match text_of s, my_z_arg p with
     | Some s, Some p => Value_string (Some (substr_from_end s p None))
     | _, _ => Value_string None
     end
   | s :: p :: n :: nil => 
-    match text_of s, z_arg p, z_arg n with
+    match text_of s, my_z_arg p, my_z_arg n with
     | Some s, Some p, Some n => Value_string (Some (substr_from_end s p (Some n)))
     | _, _, _ => Value_string None
     end
@@ -429,7 +441,7 @@ Definition my_locate (l : list value) : value :=
   | sub :: s :: pos :: nil => 
     match text_of sub, text_of s with
     | Some sub, Some s => 
-      let p := match z_arg pos with Some p => p | None => 0 end in
+      let p := match my_z_arg pos with Some p => p | None => 0 end in
       let cs := utf8_decode s in
       let n := Z.of_nat (List.length cs) in
       if Z.ltb p 1 || Z.ltb (n + 1) p 
@@ -514,16 +526,16 @@ Definition my_symbol_table_raw : list (string * (list value -> value)) :=
   :: ("round", fun l => match l with
                         | Value_D (Some (q, _, _)) :: nil => my_dround false q 0
                         | Value_D (Some (q, _, _)) :: d :: nil => 
-                          match z_arg d with Some d => let d := clamp_scale d in my_dround false q d | None => Value_Z None end
+                          match my_z_arg d with Some d => let d := clamp_scale d in my_dround false q d | None => Value_Z None end
                         | v :: nil => num_fun1 conv (fun a => num_round a 0) l
-                        | v :: d :: nil => match conv v, z_arg d with
+                        | v :: d :: nil => match conv v, my_z_arg d with
                                            | Some a, Some d => let d := clamp_scale d in my_int_range v (value_of_num (num_round a d)) 
                                            | _, _ => Value_Z None end
                         | _ => Value_Z None end)
   :: ("truncate", fun l => match l with
                            | Value_D (Some (q, _, _)) :: d :: nil => 
-                             match z_arg d with Some d => let d := clamp_scale d in my_dround true q d | None => Value_Z None end
-                           | v :: d :: nil => match conv v, z_arg d with
+                             match my_z_arg d with Some d => let d := clamp_scale d in my_dround true q d | None => Value_Z None end
+                           | v :: d :: nil => match conv v, my_z_arg d with
                                               | Some a, Some d => let d := clamp_scale d in value_of_num (num_trunc a d) 
                                               | _, _ => Value_Z None end
                            | _ => Value_Z None end)
@@ -591,7 +603,7 @@ Definition my_symbol_table_raw : list (string * (list value -> value)) :=
   (* [HEX] of a number: the hexadecimal digits of the integer (rounded, as an unsigned 64-bit number) *)
   :: ("hex", fun l => match l with
                       | (Value_string (Some s) | Value_C (Some (s, _))) :: nil => Value_string (Some (hex_of_bytes true (bytes_of_string s)))
-                      | v :: nil => match z_arg v with
+                      | v :: nil => match my_z_arg v with
                                     | Some z => let u := Z.modulo z (2 ^ 64) in
                                                 Value_string (Some (match u with 0 => "0"%string | _ =>
                                                   let h := hex_of_bytes true (min_bytes 8 u) in
@@ -610,9 +622,9 @@ Definition my_symbol_table_raw : list (string * (list value -> value)) :=
                       | Some (s :: nil) => Value_Z (Some (ord_of s))
                       | _ => Value_Z None end)
   :: ("char", fun l => Value_string (Some (string_of_bytes
-                         (flat_map (fun v => match z_arg v with Some n => my_char_bytes n | None => nil end) l))))
+                         (flat_map (fun v => match my_z_arg v with Some n => my_char_bytes n | None => nil end) l))))
   :: ("format", fun l => match l with
-                         | x :: d :: _ => match lenient x, z_arg d with
+                         | x :: d :: _ => match lenient x, my_z_arg d with
                                           | Some n, Some d => Value_string (Some (format_number (match n with Num_Z z => Qc_of_Z z | Num_Q q => q end) d))
                                           | _, _ => Value_string None end
                          | _ => Value_Err "wrong number of arguments" end)
@@ -634,12 +646,12 @@ Definition my_symbol_table_raw : list (string * (list value -> value)) :=
   :: ("reverse", str_fun1 string_rev)
   :: ("substring", my_substring) :: ("substr", my_substring) :: ("mid", my_substring)
   :: ("left", fun l => match l with
-                       | s :: n :: nil => match text_of s, z_arg n with
+                       | s :: n :: nil => match text_of s, my_z_arg n with
                                           | Some s, Some n => Value_string (Some (char_substring 0 (Z.to_nat n) s))
                                           | _, _ => Value_string None end
                        | _ => Value_string None end)
   :: ("right", fun l => match l with
-                        | s :: n :: nil => match text_of s, z_arg n with
+                        | s :: n :: nil => match text_of s, my_z_arg n with
                                            | Some s, Some n => 
                                              let k := Nat.min (Z.to_nat n) (char_length s) in
                                              Value_string (Some (char_substring (char_length s - k) k s))
@@ -651,7 +663,7 @@ Definition my_symbol_table_raw : list (string * (list value -> value)) :=
                                                   | _, _, _ => Value_string None end
                           | _ => Value_string None end)
   :: ("repeat", fun l => match l with
-                         | s :: n :: nil => match text_of s, z_arg n with
+                         | s :: n :: nil => match text_of s, my_z_arg n with
                                             | Some s, Some n => Value_string (Some (string_repeat (Z.to_nat n) s))
                                             | _, _ => Value_string None end
                          | _ => Value_string None end)
@@ -672,13 +684,13 @@ Definition my_symbol_table_raw : list (string * (list value -> value)) :=
                              match my_temporal_number v with
                              | Some (q, _) => Value_Z (Some (Qround.Qfloor (Qplus (Qcanon.this q) (1 # 2))))
                              | None => Value_Z None end
-                           | v :: nil => Value_Z (z_arg v) | _ => Value_Z None end)
+                           | v :: nil => Value_Z (my_z_arg v) | _ => Value_Z None end)
   :: ("cast_numeric", fun l => match l with
                                | v :: nil => match lenient v with Some n => Value_Q (Some (Qc_of_num n)) | None => Value_Q None end
                                | _ => Value_Q None end)
   :: ("cast_string", fun l => match l with v :: nil => Value_string (text_of v) | _ => Value_string None end)
   :: ("cast_decimal", fun l => match l with 
-                               | v :: p :: s :: nil => match z_arg p, z_arg s with
+                               | v :: p :: s :: nil => match my_z_arg p, my_z_arg s with
                                                        | Some p, Some s =>
                                                          my_cast_decimal p s (match v, my_temporal_number v with
                                                                               | Value_T (Some _), Some (q, _) => Value_Q (Some q)
@@ -821,7 +833,7 @@ Definition my_symbol_table_raw : list (string * (list value -> value)) :=
                              let k := match n with
                                       | Value_string (Some t) => Some (my_int_prefix t)
                                       | Value_bool (Some b) => Some (if b then 1 else 0)%Z
-                                      | _ => z_arg n end in
+                                      | _ => my_z_arg n end in
                              match frac_sec with
                              | Some us => Value_V (Some (0, 0, us)%Z)
                              | None =>
@@ -834,11 +846,11 @@ Definition my_symbol_table_raw : list (string * (list value -> value)) :=
   :: ("date_sub", fun l => match l with d :: iv :: nil => my_date_add (-1) d iv | _ => Value_T None end)
   :: ("adddate", fun l => match l with 
                           | d :: Value_V iv :: nil => my_date_add 1 d (Value_V iv)
-                          | d :: n :: nil => match z_arg n with Some k => my_date_add 1 d (Value_V (Some (0, k, 0))) | None => Value_T None end
+                          | d :: n :: nil => match my_z_arg n with Some k => my_date_add 1 d (Value_V (Some (0, k, 0))) | None => Value_T None end
                           | _ => Value_T None end)
   :: ("subdate", fun l => match l with 
                           | d :: Value_V iv :: nil => my_date_add (-1) d (Value_V iv)
-                          | d :: n :: nil => match z_arg n with Some k => my_date_add (-1) d (Value_V (Some (0, k, 0))) | None => Value_T None end
+                          | d :: n :: nil => match my_z_arg n with Some k => my_date_add (-1) d (Value_V (Some (0, k, 0))) | None => Value_T None end
                           | _ => Value_T None end)
   :: ("datediff", fun l => match l with
                            | a :: b :: nil => match my_ts_of a, my_ts_of b with
@@ -871,13 +883,13 @@ Definition my_symbol_table_raw : list (string * (list value -> value)) :=
                                                  | Some s, Some f => my_str_to_date s f | _, _ => Value_T None end
                               | _ => Value_T None end)
   :: ("makedate", fun l => match l with
-                           | y :: j :: nil => match z_arg y, z_arg j with
+                           | y :: j :: nil => match my_z_arg y, my_z_arg j with
                                               | Some y, Some j => if Z.leb j 0 then Value_T None
                                                                   else VDate (days_from_civil (if Z.ltb y 70 then y + 2000 else if Z.ltb y 100 then y + 1900 else y) 1 1 + j - 1)
                                               | _, _ => Value_T None end
                            | _ => Value_T None end)
   :: ("maketime", fun l => match l with
-                           | h :: m :: sec :: nil => match z_arg h, z_arg m, lenient sec with
+                           | h :: m :: sec :: nil => match my_z_arg h, my_z_arg m, lenient sec with
                                                      | Some h, Some m, Some se =>
                                                        if (Z.ltb (m) 0) || (Z.ltb (59) m) then Value_T None
                                                        else let sq := Qc_of_num se in
@@ -897,7 +909,7 @@ Definition my_symbol_table_raw : list (string * (list value -> value)) :=
                                             | Some (1%nat, us, _) => Value_Z (Some (Z.quot us 1000000))
                                             | _ => match my_ts_of v with Some (t, _) => Value_Z (Some (ts_usec t / 1000000)) | None => Value_Z None end end
                               | _ => Value_Z None end)
-  :: ("from_days", fun l => match l with v :: nil => match z_arg v with Some n => my_from_days n | None => Value_T None end | _ => Value_T None end)
+  :: ("from_days", fun l => match l with v :: nil => match my_z_arg v with Some n => my_from_days n | None => Value_T None end | _ => Value_T None end)
   :: ("from_unixtime", fun l => match l with
                                 | v :: rest => match lenient v with
                                                | Some n => let q := Qc_of_num n in
@@ -919,12 +931,12 @@ Definition my_symbol_table_raw : list (string * (list value -> value)) :=
                                                      | None => Value_string None end
                                        | _ => Value_string None end)
   :: ("period_add", fun l => match l with
-                             | p :: n :: nil => match z_arg p, z_arg n with
+                             | p :: n :: nil => match my_z_arg p, my_z_arg n with
                                                 | Some p, Some n => Value_Z (Some (if Z.eqb p 0 then 0 else months_period (period_months p + n)))
                                                 | _, _ => Value_Z None end
                              | _ => Value_Z None end)
   :: ("period_diff", fun l => match l with
-                              | a :: b :: nil => match z_arg a, z_arg b with
+                              | a :: b :: nil => match my_z_arg a, my_z_arg b with
                                                  | Some a, Some b => Value_Z (Some (period_months a - period_months b))
                                                  | _, _ => Value_Z None end
                               | _ => Value_Z None end)
@@ -984,7 +996,7 @@ Definition my_symbol_table_raw : list (string * (list value -> value)) :=
                           | _ => Value_string None end)
   (* [CAST(x AS UNSIGNED)]: the value modulo 2^64 ([Item_func_unsigned]) *)
   :: ("cast_unsigned", fun l => match l with 
-                                | v :: nil => match z_arg v with 
+                                | v :: nil => match my_z_arg v with 
                                               | Some z => Value_I (Some (Z.modulo z 18446744073709551616, 1%nat)) 
                                               | None => Value_I None end
                                 | _ => Value_I None end)
@@ -1004,9 +1016,9 @@ Definition my_float_funs : list string :=
 Definition my_float_dec (f : string) (l : list value) : option nat :=
   match f, l with
   | ("floor" | "ceil" | "ceiling"), _ => Some 0%nat
-  | "round", _ :: d :: nil => match z_arg d with Some k => Some (Z.to_nat (Z.max 0 k)) | None => None end
+  | "round", _ :: d :: nil => match my_z_arg d with Some k => Some (Z.to_nat (Z.max 0 k)) | None => None end
   | "round", _ :: nil => Some 0%nat
-  | "truncate", _ :: d :: nil => match z_arg d with Some k => Some (Z.to_nat (Z.max 0 k)) | None => None end
+  | "truncate", _ :: d :: nil => match my_z_arg d with Some k => Some (Z.to_nat (Z.max 0 k)) | None => None end
   | ("+" | "-" | "plus" | "minus"), a :: b :: nil => dec_max (my_fdec a) (my_fdec b)
   | ("*" | "mult"), a :: b :: nil => dec_sum (my_fdec a) (my_fdec b)
   | ("abs" | "opp" | "neg"), a :: nil => my_fdec a
@@ -1187,7 +1199,7 @@ Definition my_parse_base (b : Z) (s : string) : Z :=
 Definition my_conv (l : list value) : value :=
   match l with
   | v :: f :: t :: nil =>
-    match text_of v, z_arg f, z_arg t with
+    match text_of v, my_z_arg f, my_z_arg t with
     | Some s, Some fb, Some tb =>
       let fb' := Z.abs fb in let tb' := Z.abs tb in
       if (fb' <? 2) || (36 <? fb') || (tb' <? 2) || (36 <? tb') then Value_string None
@@ -1259,7 +1271,7 @@ Definition my_closeout_funs : list (string * (list value -> value)) :=
                                                      | Some s => match my_inet_aton s with Some z => VInt 0 z | None => Value_I None end
                                                      | None => Value_I None end
                                        | _ => Value_Err "wrong number of arguments" end)
-  :: ("inet_ntoa", fun l => match l with v :: nil => match z_arg v with
+  :: ("inet_ntoa", fun l => match l with v :: nil => match my_z_arg v with
                                                      | Some z => if (z <? 0) || (2 ^ 32 <=? z) then Value_string None
                                                                  else Value_string (Some (string_of_Z (z / 2 ^ 24) ++ "." ++ string_of_Z (Z.modulo (z / 2 ^ 16) 256) ++ "." ++
                                                                                          string_of_Z (Z.modulo (z / 256) 256) ++ "." ++ string_of_Z (Z.modulo z 256)))
@@ -1282,7 +1294,7 @@ Definition my_closeout_funs : list (string * (list value -> value)) :=
                              | _ => Value_Err "wrong number of arguments" end)
   :: ("any_value", fun l => match l with v :: nil => v | _ => Value_Err "wrong number of arguments" end)
   :: ("make_set", fun l => match l with
-                           | b :: ss => match z_arg b with
+                           | b :: ss => match my_z_arg b with
                                         | Some z => let z := Z.modulo z (2 ^ 64) in
                                                     let picked := flat_map (fun p => let '(i, v) := p in
                                                                     if Z.testbit z (Z.of_nat i) then
@@ -1295,8 +1307,8 @@ Definition my_closeout_funs : list (string * (list value -> value)) :=
         match l with
         | b :: on :: off :: rest =>
           let sep := match rest with s :: _ => text_of s | nil => Some "," end in
-          let n := match rest with _ :: k :: _ => z_arg k | _ => Some 64 end in
-          match z_arg b, text_of on, text_of off, sep, n with
+          let n := match rest with _ :: k :: _ => my_z_arg k | _ => Some 64 end in
+          match my_z_arg b, text_of on, text_of off, sep, n with
           | Some z, Some o, Some f, Some sp, Some k =>
             let k := if (k <? 0) || (64 <? k) then 64 else k in
             let z := Z.modulo z (2 ^ 64) in
