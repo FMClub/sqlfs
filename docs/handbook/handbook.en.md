@@ -485,7 +485,7 @@ each and the document which describes it.
 | MySQL 8 | [MySQL.v](../../src/data/dialects/MySQL.v) | `MySQL := mysql_vs my_default_session "MySQL" my_supports` |
 | MariaDB | [MariaDB.v](../../src/data/dialects/MariaDB.v) | `mysql_vs maria_default_session "MariaDB" maria_supports` |
 | TiDB | [TiDB.v](../../src/data/dialects/TiDB.v) | `mysql_vs tidb_default_session "TiDB" tidb_supports` |
-| Percona Server | [Percona.v](../../src/data/dialects/Percona.v) | `mysql_vs my_default_session "Percona Server for MySQL" my_supports` |
+| Percona Server | [Percona.v](../../src/data/dialects/Percona.v) | `percona_vs my_default_session`: `mysql_vs` with the table function `PERCONA_SEQUENCE_TABLE` (8.0.43-34) |
 | PolarDB for MySQL | [PolarDB.v](../../src/data/dialects/PolarDB.v) | MySQL without `INTERSECT` / `EXCEPT` (`polar_supports`) |
 | SQLite | [SQLite.v](../../src/data/dialects/SQLite.v) | `SQLite` |
 | OceanBase | [OceanBase.v](../../src/data/dialects/OceanBase.v) | `OceanBaseMySQL` (on `mysql_vs`), `OceanBaseOracle` |
@@ -586,7 +586,7 @@ I11, kept and documented).
 |---|---|---|
 | `eval_congruence` | [SqlCongruence.v](../../src/data/sql/SqlCongruence.v) | the evaluation under a record `O1` and under `O1` with other interpretations of functions, predicates, aggregates and table functions is the same when the two agree on every one that the query uses |
 | `dialect_refinement` | [Refinement.v](../../src/data/dialects/Refinement.v) | two dialects with the same core fields (`same_core`) give the same rows to every query on whose uses they agree |
-| `percona_refines_mysql` | [Refinement.v](../../src/data/dialects/Refinement.v) | Percona and MySQL give the same rows to every query which does not call `VERSION ()` (the counterexample is in `Test_Refinement.v`) |
+| `percona_refines_mysql` | [Refinement.v](../../src/data/dialects/Refinement.v) | Percona and MySQL give the same rows to every query which neither calls `VERSION ()` nor uses `PERCONA_SEQUENCE_TABLE` (the counterexamples are in `Test_Refinement.v` and `Test_Percona.v`) |
 | `version_eval`, `version_accepted`, `at_version_sub` | [Versions.v](../../src/data/dialects/Versions.v) | a version evaluates as its dialect, and accepts only what the dialect accepts |
 
 `eval_congruence`, `dialect_refinement`, `percona_refines_mysql` and `percona_known` are among the results of

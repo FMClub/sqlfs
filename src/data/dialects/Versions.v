@@ -5,7 +5,7 @@
     construct which is not in the table is accepted by every version which the dialect record covers.
     [at_version d fam v] is the dialect [d] restricted to the constructs of version [v]. *)
 Require Import List String Bool Arith.
-Require Import SqlFull Dialects PostgreSQL MySQL SQLite MariaDB TiDB OceanBase PolarDBX GenericInstance.
+Require Import SqlFull Dialects PostgreSQL MySQL SQLite MariaDB TiDB OceanBase Percona PolarDBX GenericInstance.
 Import ListNotations.
 Open Scope string_scope.
 
@@ -119,6 +119,11 @@ Qed.
 Definition MySQL57 := at_version MySQL Fam_MySQL [5; 7].
 Definition MySQL80 := at_version MySQL Fam_MySQL [8; 0; 30].
 Definition MySQL84 := at_version MySQL Fam_MySQL [8; 4].
+(** MySQL 8.0.43 and Percona Server 8.0.43-34, the release of the ValScope paper; Percona follows MySQL's
+    release numbers. The probes of [tools/spec/probes/percona-8.0.43/] give the same acceptance on MySQL 8.0.43,
+    Percona 8.0.43-34 and MySQL 8.4.7 ([mysql80_43_supports], [percona80_43_supports]). *)
+Definition MySQL8_0_43 := at_version MySQL Fam_MySQL [8; 0; 43].
+Definition Percona8_0_43 := at_version Percona Fam_MySQL [8; 0; 43].
 Definition PostgreSQL12 := at_version PostgreSQL Fam_PostgreSQL [12].
 Definition PostgreSQL17 := at_version PostgreSQL Fam_PostgreSQL [17].
 Definition SQLite3_24 := at_version SQLite Fam_SQLite [3; 24].
@@ -135,3 +140,14 @@ Definition OceanBase4_4_2 := at_version OceanBaseMySQL Fam_OceanBase [4; 4; 2; 1
 (** PolarDB-X: the record is established on the compute node 5.4.19 with the data node 8.0.32 (the release of
     the ValScope paper); no earlier release is modelled, so [introduced] has no entry for [Fam_PolarDBX] *)
 Definition PolarDBX5_4_19 := at_version PolarDBX Fam_PolarDBX [5; 4; 19].
+
+(** Every construct of the MySQL family in [introduced] is older than 8.0.43: the versions 8.0.43 accept what
+    the dialect records accept *)
+Lemma supported_mysql_8_0_43 : forall f, supported_in Fam_MySQL [8; 0; 43] f = true.
+Proof. destruct f; reflexivity. Qed.
+
+Lemma mysql80_43_supports : forall f, vs_supports MySQL8_0_43 f = vs_supports MySQL f.
+Proof. intro f; unfold MySQL8_0_43; cbn [at_version vs_supports]; rewrite supported_mysql_8_0_43; apply andb_true_r. Qed.
+
+Lemma percona80_43_supports : forall f, vs_supports Percona8_0_43 f = vs_supports Percona f.
+Proof. intro f; unfold Percona8_0_43; cbn [at_version vs_supports]; rewrite supported_mysql_8_0_43; apply andb_true_r. Qed.
