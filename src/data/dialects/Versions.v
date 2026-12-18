@@ -5,7 +5,7 @@
     construct which is not in the table is accepted by every version which the dialect record covers.
     [at_version d fam v] is the dialect [d] restricted to the constructs of version [v]. *)
 Require Import List String Bool Arith.
-Require Import SqlFull Dialects PostgreSQL MySQL SQLite MariaDB TiDB Percona GenericInstance.
+Require Import SqlFull Dialects PostgreSQL MySQL SQLite MariaDB TiDB Percona PolarDBX GenericInstance.
 Import ListNotations.
 Open Scope string_scope.
 
@@ -18,11 +18,11 @@ Fixpoint version_le (a b : version) : bool :=
   | x :: a', y :: b' => if Nat.ltb x y then true else if Nat.ltb y x then false else version_le a' b'
   end.
 
-Inductive family : Type := Fam_PostgreSQL | Fam_MySQL | Fam_SQLite | Fam_MariaDB | Fam_TiDB.
+Inductive family : Type := Fam_PostgreSQL | Fam_MySQL | Fam_SQLite | Fam_MariaDB | Fam_TiDB | Fam_PolarDBX.
 
 (** The first release which accepts a construct. Sources: the release notes of PostgreSQL (8.4, 9.3, 9.4, 9.5,
     11, 13), the MySQL 8.0 release notes (8.0.1, 8.0.2, 8.0.14, 8.0.31), the SQLite release history (3.8.3,
-    3.15.0, 3.25.0, 3.28.0, 3.30.0, 3.39.0), the MariaDB release notes (10.2.1, 10.2.2, 10.3.0, 10.5.0, 10.6.0),
+    3.15.0, 3.25.0, 3.28.0, 3.30.0, 3.39.0), the MariaDB release notes (10.2.1, 10.2.2, 10.3.0, 10.5.0, 10.6.0) and manual (13.2),
     and the TiDB release notes (3.0, 5.0, 5.1), with TiDB 8.5.4 and the development version
     9.0.0-beta.2.pre for [LATERAL]. *)
 Definition introduced (fam : family) (f : feature) : option version :=
@@ -48,6 +48,9 @@ Definition introduced (fam : family) (f : feature) : option version :=
   | Fam_MariaDB, (F_Intersect | F_Except) => Some [10; 3]
   | Fam_MariaDB, (F_Intersect_All | F_Except_All) => Some [10; 5]
   | Fam_MariaDB, F_Fetch_Ties => Some [10; 6]
+  (* [FILTER (WHERE ...)]: MariaDB 13.2 (the archived manual, [aggregate-functions/filter.md]); the record
+     [MariaDB] is the one of 12.0.2, which rejects it *)
+  | Fam_MariaDB, F_Filter_Agg => Some [13; 2]
   | Fam_TiDB, F_Window => Some [3]
   | Fam_TiDB, (F_Intersect | F_Except) => Some [5]
   | Fam_TiDB, (F_With | F_Recursive) => Some [5; 1]
@@ -123,8 +126,13 @@ Definition SQLite3_24 := at_version SQLite Fam_SQLite [3; 24].
 Definition SQLite3_45 := at_version SQLite Fam_SQLite [3; 45].
 Definition MariaDB10_4 := at_version MariaDB Fam_MariaDB [10; 4].
 Definition MariaDB10_6 := at_version MariaDB Fam_MariaDB [10; 6].
+(** the release of the ValScope paper, whose record [MariaDB] is ([MariaDB.v]) *)
+Definition MariaDB12_0 := at_version MariaDB Fam_MariaDB [12; 0; 2].
 Definition TiDB4 := at_version TiDB Fam_TiDB [4].
 Definition TiDB8_5 := at_version TiDB Fam_TiDB [8; 5].
+(** PolarDB-X: the record is established on the compute node 5.4.19 with the data node 8.0.32 (the release of
+    the ValScope paper); no earlier release is modelled, so [introduced] has no entry for [Fam_PolarDBX] *)
+Definition PolarDBX5_4_19 := at_version PolarDBX Fam_PolarDBX [5; 4; 19].
 
 (** Every construct of the MySQL family in [introduced] is older than 8.0.43: the versions 8.0.43 accept what
     the dialect records accept *)

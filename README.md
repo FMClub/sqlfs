@@ -21,7 +21,7 @@ make install
   set operations, subqueries, `CASE`, aggregates with `FILTER` / `DISTINCT` / `ORDER BY`, grouping sets, window
   functions, `ORDER BY` / `OFFSET` / `FETCH`, `WITH [RECURSIVE]`, table functions, and failures as values.
 - `src/data/dialects/`: the dialects as records (`dialect`): PostgreSQL, MySQL, MariaDB, TiDB, Percona Server,
-  PolarDB, SQLite, OceanBase (MySQL and Oracle modes), with their functions, types, collations and versions.
+  PolarDB, PolarDB-X, SQLite, OceanBase (MySQL and Oracle modes), with their functions, types, collations and versions.
 
 ## Main results
 

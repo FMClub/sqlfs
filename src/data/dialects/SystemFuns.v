@@ -36,7 +36,9 @@ Definition default_versions (engine : string) : string :=
   | "MySQL" => "8.0.36"
   | "Percona Server for MySQL" => "8.0.43-34"
   | "PolarDB for MySQL" => "8.0.18"
-  | "MariaDB" => "11.4.2-MariaDB"
+  (* the compute node of PolarDB-X ([SELECT VERSION ()] on [polardbx/polardb-x], 2026-12-18) *)
+  | "PolarDB-X" => "5.6.29-PXC-5.4.19-SNAPSHOT"
+  | "MariaDB" => "12.0.2-MariaDB-ubu2404"
   | "TiDB" => "8.0.11-TiDB-v8.1.0"
   | "OceanBase (MySQL mode)" => "5.7.25-OceanBase-v4.2.1.0"
   | "OceanBase (Oracle mode)" => "OceanBase 4.2.1.0"
