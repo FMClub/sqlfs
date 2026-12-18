@@ -1339,13 +1339,23 @@ Definition maria_window_aggs : list (string * (list value -> value)) :=
   | None => nil
   end.
 
+(** The names of the tables above which MariaDB 12.0.2 does not have ([FUNCTION ... does not exist] or a
+    syntax error on the server; neither [sql/item_create.cc] nor [sql/sql_yacc.yy] of the tag
+    [mariadb-12.0.2] registers them): the JSON operators [->] and [->>] (MariaDB 13.1), [ANY_VALUE] and
+    [REGEXP_LIKE] (probes [c_json_arrow], [f_any_value] and [f_regexp_like] of
+    [tools/spec/dialect_probes/mariadb-12.0.2]) *)
+Definition maria_absent : list string := "->" :: "->>" :: "any_value" :: "regexp_like" :: nil.
+
+Definition engine_names {A : Type} (t : list (string * A)) : list (string * A) :=
+  if is_maria then List.filter (fun p => negb (existsb (String.eqb (fst p)) maria_absent)) t else t.
+
 Definition mysql_vs (name : string) (supports : feature -> bool) : vsem :=
   mk_vsem name
           (table_of_list (like_table my_skit true (rep_of (ms_coll ss)) (rep_of (ms_coll ss)) (Some 92)
                           ++ ("regexp", fun l => rx_like (my_rx_coll (like_coll l)) false l)
                           :: ("not regexp", fun l => negb3 (rx_like (my_rx_coll (like_coll l)) false l))
                           :: my_pred_table))
-          (table_of_list (with_my_aliases (sys_table default_env name ++ my_closeout_funs ++ my_symbol_table)))
+          (table_of_list (engine_names (with_my_aliases (sys_table default_env name ++ my_closeout_funs ++ my_symbol_table))))
           (table_of_list (my_aggregate_table ++ (if is_maria then maria_window_aggs else nil)))
           is_null
           my_truth

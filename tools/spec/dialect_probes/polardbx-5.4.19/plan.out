@@ -1,0 +1,30 @@
+explain select count(*) filter (where a > 1) from t	LogicalView(tables="P_SINGLE_GROUP.t_bCka", sql="SELECT COUNT(*) AS `count(*) FILTER (WHERE a > 1)` FROM `t_bCka` AS `t`");HitCache:true;Source:PLAN_CACHE;TemplateId: a8dfe4ca
+explain select a from t order by a nulls last	LogicalView(tables="P_SINGLE_GROUP.t_bCka", sql="SELECT `t`.`a` AS `a` FROM `t_bCka` AS `t` ORDER BY `a`");HitCache:true;Source:PLAN_CACHE;TemplateId: 6d8a39e8
+explain select sum(a) from t group by grouping sets ((b), ())	Project(sum(a)="sum(a)");  HashAgg(group="b,$e", sum(a)="SUM(a)");    Expand(projects="{b=b, a=a, $e=0}, {b=null, a=a, $e=1}");      LogicalView(tables="P_SINGLE_GROUP.t_bCka", sql="SELECT `b`, `a` FROM `t` AS `t`");HitCache:true;Source:PLAN_CACHE;TemplateId: 5ea0d3e7
+explain select a from t intersect select a from t	SemiHashJoin(condition="a <=> a", type="semi", build="inner");  LogicalView(tables="P_SINGLE_GROUP.t_bCka", sql="SELECT `a` FROM `t` AS `t` GROUP BY `a`");  LogicalView(tables="P_SINGLE_GROUP.t_bCka", sql="SELECT `a` FROM `t` AS `t`");HitCache:false;Source:PLAN_CACHE;TemplateId: 1372afb5
+explain select a from t minus select a from t	SemiHashJoin(condition="a <=> a", type="anti", build="inner");  LogicalView(tables="P_SINGLE_GROUP.t_bCka", sql="SELECT `a` FROM `t` AS `t` GROUP BY `a`");  LogicalView(tables="P_SINGLE_GROUP.t_bCka", sql="SELECT `a` FROM `t` AS `t`");HitCache:false;Source:PLAN_CACHE;TemplateId: ca57dd04
+explain select a, row_number() over (order by a) from t	SortWindow(a="a", f1w0$o0="window#0ROW_NUMBER()", Reference Windows="window#0=window(partition {} order by [0 ASC-nulls-first] rows between UNBOUNDED PRECEDING and CURRENT ROW aggs [ROW_NUMBER()])");  LogicalView(tables="P_SINGLE_GROUP.t_bCka", sql="SELECT `a` FROM `t` AS `t` ORDER BY `a`");HitCache:false;Source:PLAN_CACHE;TemplateId: 617cdf30
+explain select a/3 from t where a in (select a from t)	LogicalView(tables="P_SINGLE_GROUP.t_bCka,t_bCka", sql="SELECT (`t`.`a` / ?) AS `a / 3` FROM `t_bCka` AS `t` WHERE (`t`.`a` IN (SELECT `t`.`a` AS `a` FROM `t_bCka` AS `t`))", params="3");HitCache:false;Source:PLAN_CACHE;TemplateId: 4f49eefa
+explain select (select max(a) from t) / 3	LogicalView(tables="P_SINGLE_GROUP.t_bCka", sql="SELECT ((((SELECT MAX(`t`.`a`) AS `max(a)` FROM `t_bCka` AS `t`))) / ?) AS `( 	SELECT max(a) 	FROM t ) / 3`", params="3");HitCache:false;Source:PLAN_CACHE;TemplateId: 34aacf51
+explain select x.a / 3 from t x join t y on x.a = y.a	LogicalView(tables="P_SINGLE_GROUP.t_bCka,t_bCka", sql="SELECT (`x`.`a` / ?) AS `x.a / 3` FROM `t_bCka` AS `x` INNER JOIN `t_bCka` AS `y` ON (`x`.`a` = `y`.`a`)", params="3");HitCache:false;Source:PLAN_CACHE;TemplateId: 8390e17b
+explain with recursive r(n) as (select 1 union all select n+1 from r where n<3) select n/3 from r	Project(n / 3="1 / ?3");  RecursiveCTE(cte_name="r", offset=null, fetch=null);    Project(1="?0");      Values(table="dual");    Project(n + 1="n + ?1");      Filter(condition="n < ?2");        RecursiveCTEAnchor(cte_target="r");HitCache:false;Source:PLAN_CACHE;TemplateId: a47d91c5
+explain select a/3 from t	LogicalView(tables="P_SINGLE_GROUP.t_bCka", sql="SELECT (`t`.`a` / ?) AS `a / 3` FROM `t_bCka` AS `t`", params="3");HitCache:false;Source:PLAN_CACHE;TemplateId: 6906e176
+explain select a, b from t group by b	LogicalView(tables="P_SINGLE_GROUP.t_bCka", sql="SELECT (`t`.`a`) AS `a`, `t`.`b` AS `b` FROM `t_bCka` AS `t` GROUP BY `t`.`b`");HitCache:true;Source:PLAN_CACHE;TemplateId: 8f6eb2d8
+explain with recursive r(n) as (select 1 union all select n+1 from r where n<3) select n/3 from r	Project(n / 3="1 / ?3");  RecursiveCTE(cte_name="r", offset=null, fetch=null);    Project(1="?0");      Values(table="dual");    Project(n + 1="n + ?1");      Filter(condition="n < ?2");        RecursiveCTEAnchor(cte_target="r");HitCache:true;Source:PLAN_CACHE;TemplateId: a47d91c5
+select 7/2, 1/7, 1/3, 1.5/3, 1.25/3, 1.2345678/3, 100000000000/3	3.500000000 0.142857142 0.333333333 0.500000000 0.416666666 0.411522600000000000 33333333333.333333333
+select 7/2 from dual	3.500000000
+select x.v / 3 from (select 7 v) x	2.333333333
+select 7/2 from t limit 1	3.5000
+select a/3, 7/2 from t order by a	NULL 3.5000;0.3333 3.5000;0.6667 3.5000;2.3333 3.5000
+select c/3 from t order by a	0.000000;0.500000;-0.333333;NULL
+with recursive r(n) as (select 1 union all select n+1 from r where n<3) select n/3 from r	0.3333;0.6667;1.0000
+select 9223372036854775807 + 1, -9223372036854775808 - 1	-9223372036854775808 9223372036854775807
+select a + 9223372036854775807 from t where a = 1	ERROR (1690, "ERR-CODE: [PXC-4614][ERR_EXECUTE_ON_MYSQL] Error occurs when execute on GROUP 'P_SINGLE_GROUP' ATOM 'dskey_p_single_group#polardbx_dn_0#127.0.0.1-4886#p_single': BIGINT value is out of range in '(`p_single`.`t`.`a` + 922337203685477
+select 'abc' regexp 'B', 'a' like 'a ', 'abc' like 'ABC'	0 1 1
+select b regexp 'A' from t order by a	0;1;1;NULL
+select b like 'A' from t where b = 'a'	1;0
+select b + 1, d, d*1e-4 from t order by a	1.0 1.0 1.0E-4;1.0 2.5 2.5E-4;1.0 NULL NULL;NULL 0.5 5.0E-5
+select stddev(a), variance(a), sum(d), avg(d) from t	2.6246692913372702 6.888888888888889 4.0 1.3333333333333333
+select percent_rank() over (order by a), cume_dist() over (order by a) from t order by a	0 0.25;0.3333333333333333 0.5;0.6666666666666666 0.75;1 1
+select '12abc' + 1, '1e2' + 0, round(2.5e0), 1e0/3, pow(2,0.5)	13 100 2 0.3333333333333333 1.4142135623730951
+select 1e20, 1e-5, 12345678e0, 1e7	1.0E20 1.0E-5 12345678 10000000
