@@ -47,9 +47,9 @@ section). `planned` means that it is not modelled yet.
 | `NULLS FIRST/LAST` in `ORDER BY` | yes | no | yes (3.30) | no (grammar: only in the `ORDER BY` of `ARRAY_AGG`) | yes (doc example) | done |
 | Collation of strings | byte-wise | `utf8mb4_0900_ai_ci`: case insensitive, no padding | `BINARY` | `utf8mb4_general_ci` (collation 45): case insensitive, `PAD SPACE` | byte-wise | done (`canon`, `coll_key`) |
 | `'a' = 'a '` | false | false | false | true (`'a' LIKE 'a '` is false) | false | done |
-| `FULL JOIN` | yes | no | yes (3.39) | yes (grammar) | yes (doc) | done | no (error 4500) |
+| `FULL JOIN` | yes | no | yes (3.39) | yes (grammar) | yes (doc) | done |
 | `RIGHT JOIN` | yes | yes | yes (3.39) | yes | yes | done |
-| `LATERAL` | yes | yes (8.0.14) | no | yes (grammar; doc V4.4.2: since 4.2.2; run on 4.4.2.1) | yes (doc, since 4.3.1) | done | no (error 4501) |
+| `LATERAL` | yes | yes (8.0.14) | no | yes (grammar; doc V4.4.2: since 4.2.2; run on 4.4.2.1) | yes (doc, since 4.3.1) | done |
 | `INTERSECT`/`EXCEPT` (`MINUS`) | yes | yes (8.0.31) | yes | yes (grammar: `INTERSECT`, `EXCEPT`, `MINUS`) | yes (`UNION [ALL]`, `INTERSECT`, `MINUS`; doc) | done |
 | `INTERSECT ALL`/`EXCEPT ALL` | yes | yes (8.0.31) | no | no (syntax error 1064, test suite) | no (doc) | done |
 | Window functions | yes | yes | yes (3.25) | yes | yes | done |
