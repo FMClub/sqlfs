@@ -32,3 +32,8 @@ Proof. check. Qed.
 (** a version only restricts: a query which the dialect rejects is rejected at every version *)
 Example full_mysql : accepts MySQL84 (select_where [as_ (col c0) c0] [join J_Full (from_query t) (from_as t [(c0, Attr_Z "c1")]) c_true] c_true) = false.
 Proof. check. Qed.
+
+(** MariaDB 12.0.2, the release of the ValScope paper, is the record [MariaDB] itself: every construct which the
+    record accepts was introduced by 12.0.2 *)
+Lemma maria_12_0_is_record : forall f, vs_supports MariaDB12_0 f = vs_supports MariaDB f.
+Proof. destruct f; vm_compute; reflexivity. Qed.

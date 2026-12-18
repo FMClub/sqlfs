@@ -119,8 +119,10 @@ Example frame_ok :
 Proof. check. Qed.
 
 (** iteration 23 (TODO 8.25): MariaDB requires an [ORDER BY] for the ranks too ([is_order_list_mandatory]); a
-    [RANGE] frame with an offset needs exactly one sort key in every engine, and any [RANGE] frame bounded at one
-    end needs it in MariaDB ([ER_RANGE_FRAME_NEEDS_SIMPLE_ORDERBY]) *)
+    [RANGE] frame with an offset needs exactly one sort key in every engine; a [RANGE] frame bounded by
+    [CURRENT ROW] does not, in MariaDB too ([ER_RANGE_FRAME_NEEDS_SIMPLE_ORDERBY] is raised only where a bound has
+    an offset: [Window_frame_bound::is_unbounded] is [offset == NULL]; probes [c_range_keys], [c_range_no_order]
+    of [tools/spec/dialect_probes/mariadb-12.0.2]) *)
 Example rank_without_order :
   (map (fun d => accepts_q d (win w_rank [])) [PostgreSQL; MySQL; MariaDB; SQLite],
    map (fun d => accepts_q d (win w_cume_dist [])) [PostgreSQL; MariaDB],
@@ -140,5 +142,5 @@ Example range_keys :
        [PostgreSQL; MySQL; MariaDB; SQLite],
    map (fun d => accepts_q d (win (w_agg "sum" (col c0) (Frame_Range Unbounded_Preceding Unbounded_Following)) two_keys))
        [PostgreSQL; MariaDB])
-  = ([false; false; false; false], [false; false], [true; true; true; true], [true; true; false; true], [true; true]).
+  = ([false; false; false; false], [false; false], [true; true; true; true], [true; true; true; true], [true; true]).
 Proof. check. Qed.
