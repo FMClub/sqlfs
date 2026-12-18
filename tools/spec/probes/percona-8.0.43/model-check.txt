@@ -1,6 +1,4 @@
-     = ["probes-ps80:39726eee | SELECT 1 MINUS SELECT 2; | expected an error | got [1]";
-       "probes-ps80:c37bce4c | SELECT any_value(b), count(*) FROM t GROUP BY a ORDER BY a; | expected [z,1 / x,1 / y,2] | got [NULL,1 / NULL,1 / NULL,2]";
-       "probes-ps80:c0898511 | SELECT CAST('3.7' AS SIGNED), CAST(3.7 AS SIGNED), CAST(-3.5 AS SIGNED); | expected [3,4,-4] | got [4,4,-4]";
-       "probes-ps80:9daec763 | SELECT * FROM PERCONA_SEQUENCE_TABLE((SELECT 2)) AS s; | expected an error | got [0 / 1]";
-       "probes-ps80:a8205307 | SELECT 1 AS percona_sequence_table; | expected an error | got [1]";
-       "probes-ps80:4ffb674b | SELECT 1 AS clustering; | expected an error | got [1]"]
+     = ["probes-ps80:c37bce4c | SELECT any_value(b), count(*) FROM t GROUP BY a ORDER BY a; | expected [z,1 / x,1 / y,2] | got [z,1 / x,1 / Y,2]";
+        "probes-ps80:9daec763 | SELECT * FROM PERCONA_SEQUENCE_TABLE((SELECT 2)) AS s; | expected an error | got [0 / 1]";
+        "probes-ps80:a8205307 | SELECT 1 AS percona_sequence_table; | expected an error | got [1]";
+        "probes-ps80:4ffb674b | SELECT 1 AS clustering; | expected an error | got [1]"]

@@ -495,6 +495,25 @@ def percona_sequence_table():
     assert 'percona_sequence_table' not in translate('MySQL', {'a': text})['a']
 
 
+@test
+def minus_per_dialect():
+    """2026-12-18: MINUS is a set operator only where the server accepts it (OceanBase, PolarDB-X). MySQL 8.4,
+    8.0.43, Percona 8.0.43-34, MariaDB (outside sql_mode=ORACLE) and TiDB reject SELECT 1 MINUS SELECT 2 (error
+    1064), and read SELECT 1 MINUS as the column 1 named minus: the translator does the same (it read MINUS as
+    EXCEPT in every dialect)."""
+    text = ("SELECT 1 MINUS SELECT 2;\n"
+            "ERROR 42000: You have an error in your SQL syntax; check the manual that corresponds to your MySQL "
+            "server version for the right syntax to use near 'SELECT 2' at line 1\n"
+            "SELECT 1 minus;\nminus\n1\n")
+    for d in ('MySQL', 'Percona', 'MariaDB', 'TiDB', 'PolarDB'):
+        out = translate(d, {'a': text})['a']
+        assert case(out, 'a:0') == '', (d, out)
+        assert '[["1"]]' in case(out, 'a:1') and 'Diff' not in out, (d, out)
+    for d in ('OceanBaseMySQL', 'PolarDBX'):
+        out = translate(d, {'a': "SELECT 1 MINUS SELECT 2;\n1\n1\n"})['a']
+        assert 'set_op_ Diff Set_Distinct' in case(out, 'a:0'), (d, out)
+
+
 def main():
     failed = 0
     for t in TESTS:
