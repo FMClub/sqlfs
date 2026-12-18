@@ -1,0 +1,14 @@
+SELECT 'version', version();
+SELECT 'ob_version', ob_version();
+SELECT 'version_comment', @@version_comment;
+SELECT 'compatibility_mode', @@ob_compatibility_mode;
+SELECT 'sql_mode', @@sql_mode;
+SELECT 'collation_connection', @@collation_connection;
+SELECT 'collation_server', @@collation_server;
+SELECT 'collation_database', @@collation_database;
+SELECT 'character_set_client', @@character_set_client;
+SELECT 'div_precision_increment', @@div_precision_increment;
+SELECT 'group_concat_max_len', @@group_concat_max_len;
+SELECT 'lower_case_table_names', @@lower_case_table_names;
+SELECT 'max_sp_recursion_depth', @@max_sp_recursion_depth;
+SELECT 'cte_max_recursion_depth', @@cte_max_recursion_depth;

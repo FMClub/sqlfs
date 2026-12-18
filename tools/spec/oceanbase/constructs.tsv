@@ -1,0 +1,58 @@
+# id	feature of SqlFull.v ('-' when none)	query; table t (a INT, b INT) = (1, 1), (1, 2), (2, NULL), (NULL, 3)
+right_join	F_Right_Join	SELECT x.a, y.a FROM (SELECT 1 a) x RIGHT JOIN (SELECT 2 a) y ON x.a = y.a
+full_join	F_Full_Join	SELECT x.a, y.a FROM (SELECT 1 a) x FULL JOIN (SELECT 2 a) y ON x.a = y.a ORDER BY 1, 2
+full_outer_join	F_Full_Join	SELECT x.a, y.a FROM (SELECT 1 a) x FULL OUTER JOIN (SELECT 1 a) y ON x.a = y.a
+lateral	F_Lateral	SELECT x.a, y.b FROM (SELECT 1 a) x, LATERAL (SELECT x.a + 1 b) y
+lateral_join	F_Lateral	SELECT x.a, y.b FROM (SELECT 1 a) x JOIN LATERAL (SELECT x.a + 1 b) y ON true
+intersect	F_Intersect	SELECT a FROM t INTERSECT SELECT 1 ORDER BY 1
+except	F_Except	SELECT a FROM t EXCEPT SELECT 1 ORDER BY 1
+minus	F_Except	SELECT a FROM t MINUS SELECT 1 ORDER BY 1
+intersect_distinct	-	SELECT a FROM t INTERSECT DISTINCT SELECT 1
+intersect_all	F_Intersect_All	SELECT a FROM t INTERSECT ALL SELECT 1
+except_all	F_Except_All	SELECT a FROM t EXCEPT ALL SELECT 1
+minus_all	F_Except_All	SELECT a FROM t MINUS ALL SELECT 1
+window	F_Window	SELECT a, b, row_number() OVER (ORDER BY b) FROM t ORDER BY b
+frame_rows	F_Window	SELECT b, sum(b) OVER (ORDER BY b ROWS BETWEEN 1 PRECEDING AND CURRENT ROW) FROM t ORDER BY b
+frame_range	F_Window	SELECT b, sum(b) OVER (ORDER BY b RANGE BETWEEN 1 PRECEDING AND CURRENT ROW) FROM t ORDER BY b
+frame_groups	F_Frame_Groups	SELECT b, sum(b) OVER (ORDER BY b GROUPS BETWEEN 1 PRECEDING AND CURRENT ROW) FROM t
+filter	F_Filter_Agg	SELECT count(*) FILTER (WHERE a = 1) FROM t
+nulls_first	F_Nulls_Order	SELECT a FROM t ORDER BY a NULLS FIRST
+nulls_last	F_Nulls_Order	SELECT a FROM t ORDER BY a NULLS LAST
+any	F_Any_All	SELECT 2 > ANY (SELECT a FROM t)
+all	F_Any_All	SELECT 2 >= ALL (SELECT a FROM t WHERE a IS NOT NULL)
+some	F_Any_All	SELECT 1 = SOME (SELECT a FROM t)
+with	F_With	WITH c AS (SELECT a FROM t) SELECT count(*) FROM c
+with_recursive	F_Recursive	WITH RECURSIVE r (n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM r WHERE n < 3) SELECT sum(n) FROM r
+grouping_sets	F_Grouping_Sets	SELECT a, count(*) FROM t GROUP BY GROUPING SETS ((a), ()) ORDER BY 1, 2
+rollup	F_Rollup	SELECT a, count(*) FROM t GROUP BY ROLLUP (a) ORDER BY 1, 2
+with_rollup	F_Rollup	SELECT a, count(*) FROM t GROUP BY a WITH ROLLUP
+cube	F_Cube	SELECT a, count(*) FROM t GROUP BY CUBE (a) ORDER BY 1, 2
+grouping_fun	F_Rollup	SELECT a, grouping(a), count(*) FROM t GROUP BY a WITH ROLLUP
+bare_column	F_Bare_Column	SELECT a, b, count(*) FROM t WHERE a = 2 GROUP BY a
+order_not_selected	F_Order_Not_Selected	SELECT DISTINCT a FROM t WHERE a IS NOT NULL ORDER BY b
+fetch_first	-	SELECT a FROM t ORDER BY a FETCH FIRST 1 ROWS ONLY
+offset_fetch	-	SELECT a FROM t ORDER BY a OFFSET 1 ROWS FETCH NEXT 1 ROWS ONLY
+fetch_ties	F_Fetch_Ties	SELECT a FROM t ORDER BY a FETCH FIRST 1 ROWS WITH TIES
+fetch_percent	F_Fetch_Percent	SELECT a FROM t ORDER BY a FETCH FIRST 50 PERCENT ROWS ONLY
+cond_value	F_Cond_Value	SELECT (1 = 1) + 1, (1 = 2) IS FALSE
+row_in	F_Row_In	SELECT (1, 1) IN (SELECT a, b FROM t)
+frame_exclude	F_Frame_Exclusion	SELECT b, sum(b) OVER (ORDER BY b ROWS BETWEEN 1 PRECEDING AND 1 FOLLOWING EXCLUDE CURRENT ROW) FROM t
+ignore_nulls	F_Null_Treatment	SELECT a, first_value(b) IGNORE NULLS OVER (ORDER BY a) FROM t
+respect_nulls	F_Null_Treatment	SELECT a, first_value(b) RESPECT NULLS OVER (ORDER BY a) FROM t
+lag_ignore_nulls	F_Null_Treatment	SELECT a, lag(b) IGNORE NULLS OVER (ORDER BY a) FROM t
+from_last	F_From_Last	SELECT a, nth_value(b, 1) FROM LAST OVER (ORDER BY a) FROM t
+from_first	F_From_Last	SELECT a, nth_value(b, 1) FROM FIRST OVER (ORDER BY a) FROM t
+rec_aggregate	F_Rec_Aggregate	WITH RECURSIVE r (n) AS (SELECT 1 UNION ALL SELECT max(n) + 1 FROM r WHERE n < 3) SELECT * FROM r
+rec_group_by	F_Rec_Aggregate	WITH RECURSIVE r (n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM r WHERE n < 3 GROUP BY n) SELECT * FROM r
+group_aggregate	F_Group_Aggregate	SELECT count(*) FROM t GROUP BY sum(a)
+frame_bounds	F_Frame_Bounds	SELECT b, sum(b) OVER (ORDER BY b ROWS BETWEEN 1 FOLLOWING AND CURRENT ROW) FROM t
+frame_bounds_unb	F_Frame_Bounds	SELECT b, sum(b) OVER (ORDER BY b ROWS BETWEEN UNBOUNDED FOLLOWING AND CURRENT ROW) FROM t
+ntile_zero	F_Ntile_Zero	SELECT a, ntile(0) OVER (ORDER BY a) FROM t
+no_order_list	F_No_Order_List	SELECT a, rank() OVER () FROM t
+no_order_list_lag	F_No_Order_List	SELECT a, lag(a) OVER () FROM t
+range_offset_keys	F_Range_Offset_Keys	SELECT a, sum(b) OVER (ORDER BY a, b RANGE BETWEEN 1 PRECEDING AND CURRENT ROW) FROM t
+range_offset_nokey	F_Range_Offset_Keys	SELECT a, sum(b) OVER (RANGE BETWEEN 1 PRECEDING AND CURRENT ROW) FROM t
+range_keys	F_Range_Keys	SELECT a, sum(b) OVER (ORDER BY a, b RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) FROM t
+range_keys_cur	F_Range_Keys	SELECT a, sum(b) OVER (ORDER BY a, b RANGE BETWEEN CURRENT ROW AND UNBOUNDED FOLLOWING) FROM t
+values_row	-	VALUES ROW (1, 2), ROW (3, 4)
+pipes	-	SELECT 'a' || 'b', 1 || 0
