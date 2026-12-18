@@ -47,9 +47,9 @@ section). `planned` means that it is not modelled yet.
 | `NULLS FIRST/LAST` in `ORDER BY` | yes | no | yes (3.30) | no (grammar: only in the `ORDER BY` of `ARRAY_AGG`) | yes (doc example) | done |
 | Collation of strings | byte-wise | `utf8mb4_0900_ai_ci`: case insensitive, no padding | `BINARY` | `utf8mb4_general_ci` (collation 45): case insensitive, `PAD SPACE` | byte-wise | done (`canon`, `coll_key`) |
 | `'a' = 'a '` | false | false | false | true (`'a' LIKE 'a '` is false) | false | done |
-| `FULL JOIN` | yes | no | yes (3.39) | yes (grammar) | yes (doc) | done |
+| `FULL JOIN` | yes | no | yes (3.39) | yes (grammar) | yes (doc) | done | no (error 4500) |
 | `RIGHT JOIN` | yes | yes | yes (3.39) | yes | yes | done |
-| `LATERAL` | yes | yes (8.0.14) | no | yes (grammar; doc, since 4.3.1) | yes (doc, since 4.3.1) | done |
+| `LATERAL` | yes | yes (8.0.14) | no | yes (grammar; doc V4.4.2: since 4.2.2; run on 4.4.2.1) | yes (doc, since 4.3.1) | done | no (error 4501) |
 | `INTERSECT`/`EXCEPT` (`MINUS`) | yes | yes (8.0.31) | yes | yes (grammar: `INTERSECT`, `EXCEPT`, `MINUS`) | yes (`UNION [ALL]`, `INTERSECT`, `MINUS`; doc) | done |
 | `INTERSECT ALL`/`EXCEPT ALL` | yes | yes (8.0.31) | no | no (syntax error 1064, test suite) | no (doc) | done |
 | Window functions | yes | yes | yes (3.25) | yes | yes | done |
@@ -76,7 +76,7 @@ section). `planned` means that it is not modelled yet.
 | Default `sql_mode` | n/a | `ONLY_FULL_GROUP_BY`, `STRICT_TRANS_TABLES`, ... | n/a | `STRICT_ALL_TABLES`, `NO_ZERO_IN_DATE`, `NO_AUTO_CREATE_USER` (source) | n/a | recorded |
 | Bare columns in a grouped query | rejected | rejected (`ONLY_FULL_GROUP_BY`) | allowed (arbitrary row; the row of the `min`/`max`) | allowed by default (value is implementation defined) | rejected | planned |
 | Row limiting | `LIMIT`/`OFFSET`, `FETCH FIRST` | `LIMIT`/`OFFSET` | `LIMIT`/`OFFSET` | `LIMIT`/`OFFSET` | `OFFSET ... FETCH FIRST ... ROWS [ONLY \| WITH TIES]`, `PERCENT` | `LIMIT`/`OFFSET` done; `WITH TIES`, `PERCENT` planned |
-| `ROLLUP`, `CUBE`, `GROUPING SETS` | yes | `WITH ROLLUP` | no | yes (grammar) | yes | yes (`GROUPING()` too) |
+| `ROLLUP`, `CUBE`, `GROUPING SETS` | yes | `WITH ROLLUP` | no | yes (grammar) | yes | yes (`GROUPING()` too) | all, and `GROUPING()` |
 | `WITH RECURSIVE` | yes | yes | yes | yes (grammar) | yes | yes (bounded by `rec_fuel`) |
 | Functions, predicates and aggregates which exist only in some dialects (`string_agg`, `group_concat`, `listagg`, `total`, `ifnull`, `nvl`, `is distinct from`, `<=>`) | | | | | | done (`accepted_by` checks the names) |
 | Integer range and overflow | 4/8 bytes, error | 8 bytes, error | 8 bytes, to real | as MySQL | number | not modelled |
@@ -84,36 +84,41 @@ section). `planned` means that it is not modelled yet.
 | Accent folding (`_ai_ci`) | no | yes | no | yes | no | not modelled |
 | Blobs, dates, JSON, regular expressions | | | | | | not modelled |
 
-## The MySQL family: MariaDB, TiDB, Percona, PolarDB
+## The MySQL family: MariaDB, TiDB, Percona, PolarDB, PolarDB-X
 
-These four share the value semantics of `MySQL.v` (`mysql_vs`, parameterised by the padding and the
+These five share the value semantics of `MySQL.v` (`mysql_vs`, parameterised by the padding and the
 case sensitivity of the collation, and by the constructs supported). The differences which the
-formal model captures, from the source of MariaDB and TiDB (`MariaDB/server` at `39281811`,
-`pingcap/tidb` at `e35413c`, November 2026) and from the documentation of PolarDB and Percona:
+formal model captures, from the source of MariaDB and TiDB (`MariaDB/server` at the tag `mariadb-12.0.2`,
+`pingcap/tidb` at `e35413c`, November 2026), from the documentation of PolarDB, for Percona Server 8.0.43-34 from its source and server runs (section 4.5), and for PolarDB-X from
+the source of its compute node (`polardb/polardbx-sql` at `polardbx-sql-5.4.19-20250822-17558320`) and runs on the
+server (next section):
 
-| | MySQL 8 | MariaDB | TiDB | Percona Server | PolarDB (MySQL edition, 8.0.2) |
-|---|---|---|---|---|---|
-| Default collation | `utf8mb4_0900_ai_ci`, NO PAD | `utf8mb4_uca1400_ai_ci`, PAD SPACE | `utf8mb4_bin`, PAD SPACE: case sensitive | as MySQL | as MySQL |
-| `ONLY_FULL_GROUP_BY` by default | yes | no | yes | yes | yes |
-| `INTERSECT`, `EXCEPT` (with `ALL`) | yes (8.0.31) | yes | without `ALL` (the planner refuses `ALL`, error 1105) | yes | no (MySQL 8.0.18) |
-| `FULL JOIN` | no | no | no (parsed; a syntax error in 8.5.4, error 1235 in 9.0.0-beta.2.pre) | no | no |
-| `LATERAL` | yes | no | from the development version 9.0 (a syntax error in 8.5.4) | yes | yes |
-| `FILTER (WHERE ...)` | no | yes | no | no | no |
-| `FETCH FIRST ... WITH TIES` | no | yes | no | no | no |
-| `GROUPS` frames | no | no | parsed, rejected by the planner | no | no |
-| `ROLLUP`, `CUBE`, `GROUPING SETS` | `WITH ROLLUP` | `WITH ROLLUP` | `WITH ROLLUP`, `GROUPING()` | `WITH ROLLUP` | `WITH ROLLUP` |
-| `NULLS FIRST/LAST` | no | no | no | no | no |
-| `DECIMAL` stored by a temporary table (`tmp_store`) | rounded to its scale where a derived table, CTE or set operation is materialized | as MySQL | rounded only where `DISTINCT` or a set operation produce the rows (`tmp_dedup`) | as MySQL | as MySQL |
-| `LIKE`, `REGEXP` collation | of an operand with an explicit collation, else the session's (`like_coll`, `my_rx_coll`) | as MySQL | as MySQL | as MySQL | as MySQL |
+| | MySQL 8 | MariaDB | TiDB | Percona Server 8.0.43-34 | PolarDB (MySQL edition, 8.0.2) | PolarDB-X (CN 5.4.19, DN 8.0.32) |
+|---|---|---|---|---|---|---|
+| Default collation | `utf8mb4_0900_ai_ci`, NO PAD | `utf8mb4_uca1400_ai_ci`, PAD SPACE | `utf8mb4_bin`, PAD SPACE: case sensitive | as MySQL | as MySQL | `utf8mb4_general_ci` (connection: `utf8mb3_general_ci`), PAD SPACE, case and accent insensitive |
+| `ONLY_FULL_GROUP_BY` by default | yes | no | yes | yes | yes | no (`sql_mode` is `NO_ENGINE_SUBSTITUTION`) |
+| `INTERSECT`, `EXCEPT` (with `ALL`) | yes (8.0.31) | yes | without `ALL` (the planner refuses `ALL`, error 1105) | yes | no (MySQL 8.0.18) | without `ALL`; `MINUS`; one precedence for the set operators, left to right |
+| `FULL JOIN` | no | no | no (parsed; a syntax error in 8.5.4, error 1235 in 9.0.0-beta.2.pre) | no | no | no (error 4500) |
+| `LATERAL` | yes | no | from the development version 9.0 (a syntax error in 8.5.4) | yes | yes | no (error 4501) |
+| `FILTER (WHERE ...)` | no | no (from 13.2) | no | no | no | parsed and ignored (wrong results): not modelled |
+| `FETCH FIRST ... WITH TIES` | no | yes | no | no | no | no |
+| `GROUPS` frames | no | no | parsed, rejected by the planner | no | no | no |
+| `ROLLUP`, `CUBE`, `GROUPING SETS` | `WITH ROLLUP` | `WITH ROLLUP` | `WITH ROLLUP`, `GROUPING()` | `WITH ROLLUP` | `WITH ROLLUP` | all, and `GROUPING()` |
+| `NULLS FIRST/LAST` | no | no | no | no | no | parsed and ignored (wrong results): not modelled |
+| `DECIMAL` stored by a temporary table (`tmp_store`) | rounded to its scale where a derived table, CTE or set operation is materialized | as MySQL | rounded only where `DISTINCT` or a set operation produce the rows (`tmp_dedup`) | as MySQL | as MySQL | as MySQL (the data node) |
+| Table functions | `JSON_TABLE` | not checked (the record has MySQL's) | not checked (the record has MySQL's) | `JSON_TABLE`, `PERCONA_SEQUENCE_TABLE` (`SEQUENCE_TABLE`) | not checked (the record has MySQL's) | not checked |
+| `LIKE`, `REGEXP` collation | of an operand with an explicit collation, else the session's (`like_coll`, `my_rx_coll`) | as MySQL | as MySQL | as MySQL | as MySQL | as MySQL on the data node; see below for the compute node |
 
 The rows of `INTERSECT ALL`, `FULL JOIN` and `LATERAL` for TiDB, and the last two rows, follow pull requests #84 to
-#87 (December 2026), from runs on TiDB 8.5.4 and the development version, MySQL 8.4.13 and MariaDB 13.
+#87 (December 2026), from runs on TiDB 8.5.4 and the development version, MySQL 8.4.13 and MariaDB 13. The MariaDB
+column is pinned to MariaDB 12.0.2, the release of the ValScope paper, by runs on the Docker image `mariadb:12.0.2`
+(`tools/spec/dialect_probes/mariadb-12.0.2/`, tests `Test_MariaDB12.v`).
 
 Not covered for these systems: the Oracle mode of MariaDB (`sql_mode=ORACLE`), the functions which exist in
 only one of them (the tables are those of MySQL), TiDB's new-collation framework beyond `utf8mb4_bin`,
 the value of a bare column in MariaDB, and the optimizer-visible differences (which do not change results).
-Percona's source and the PolarDB engine are not open for the SQL layer in the same way: for these two the model
-relies on the documentation (`docs.percona.com` could not be fetched; the feature comparison was read through a mirror).
+The PolarDB engine is not open for the SQL layer in the same way: for it the model relies on the documentation.
+Percona Server 8.0.43-34 is modelled from its source and server runs (section 4.5 below).
 
 ## Closeouts of the dialects (TODO 4.1-4.8)
 
@@ -170,9 +175,12 @@ Functions: `docs/closeouts/MySQL.md` (369 names; 9 not modelled yet). Constructs
 
 ### MariaDB (4.3)
 
-Functions: `docs/closeouts/MariaDB.md` (264 names; 30 not modelled yet). Differences from MySQL are in the table of
-"The MySQL family" above (`uca1400` collations, `FILTER`-free, `INTERSECT ALL` since 10.5, `WITH TIES` since 10.6,
-PCRE regular expressions). Excluded: the Oracle mode (`sql_mode=ORACLE`, its `*_oracle` functions), system-versioned
+The record is MariaDB 12.0.2 (`MariaDB12_0` in `Versions.v` is the record itself). Functions: `docs/closeouts/MariaDB.md`
+(277 names of the 12.0.2 source; 27 not modelled yet); `ANY_VALUE`, `REGEXP_LIKE` and the operators `->` and `->>`
+of MySQL are not accepted (12.0.2 has none of them). Differences from MySQL are in the table of "The MySQL family"
+above (`uca1400` collations, no `FILTER` before 13.2, `INTERSECT ALL` since 10.5, `WITH TIES` since 10.6, PCRE
+regular expressions; a `RANGE` frame with an offset needs a single sort key, one bounded by `CURRENT ROW` does not).
+Excluded: the Oracle mode (`sql_mode=ORACLE`, its `*_oracle` functions), system-versioned
 tables (`FOR SYSTEM_TIME`: the history of a table is not in the database of the model), sequences (`NEXTVAL`: state),
 dynamic columns (`COLUMN_*`: blobs). `ROWNUM()` is the `rownum_le` derived form; `MEDIAN` and `PERCENTILE_*` are the
 ordered-set aggregates (`Aggregates.v`).
@@ -219,17 +227,69 @@ arithmetic of decimals); see SQLMRLab's `doc/design/mr-dialects.md`.
 
 ### Percona Server (4.5)
 
-Percona Server's SQL layer is MySQL's; its source (`percona/percona-server`) was not available in the development
-environment, so the diff of `sql/` against MySQL could not be made. From the Percona documentation: no additional
-`SELECT` syntax; extra functions are server-administration ones (excluded for the same reason as MySQL's). The dialect
-`Percona` is `MySQL` (`Percona.v`), and its function catalogue is `docs/closeouts/MySQL.md`. Open: the diff from source.
+Pinned to Percona Server for MySQL 8.0.43-34, the release of the ValScope paper (`Percona8_0_43` in `Versions.v`,
+`VERSION ()` = `8.0.43-34`). The SQL layer was diffed against MySQL 8.0.43 from source (`percona/percona-server` at
+`Percona-Server-8.0.43-34`, `mysql/mysql-server` at `mysql-8.0.43`) and every behaviour was checked on the Docker
+server, next to MySQL 8.0.43 and 8.4.7: `docs/closeouts/Percona.md` classifies every changed file and
+`tools/spec/probes/percona-8.0.43/` holds the probes and their outputs. One change reaches the result of a query:
+the table function `PERCONA_SEQUENCE_TABLE (n)` (deprecated name `SEQUENCE_TABLE`): the rows `0 .. n - 1` of a column
+`value BIGINT UNSIGNED`, `n` converted as `val_int`, at most `@@tf_sequence_table_max_upper_bound` (1048576) rows,
+lateral as `JSON_TABLE`. It is modelled (`ps_sequence_table`, `Test_Percona.v`). `PERCONA_SEQUENCE_TABLE` and
+`CLUSTERING` are reserved words (lexical). No built-in function is added (`sql/item_create.cc` is unchanged); the
+hash functions are components that the default server does not load. The default session is MySQL's. So `Percona`
+is `MySQL` with the sequence table and its version string, and `percona_refines_mysql` (`Refinement.v`) proves
+that they give the same rows to every query which neither calls `VERSION ()` nor uses the sequence table.
 
 ### PolarDB (4.6)
 
 PolarDB for MySQL 8.0.1/8.0.2 follows MySQL 8.0.13/8.0.18 (from the Alibaba documentation, "Engine versions"); the dialect
 `PolarDB` is MySQL without `INTERSECT`/`EXCEPT` (`polar_supports`). Hints and parallel query have no effect on results;
-the `IMCI` columnar engine returns the same results (excluded: plans). PolarDB-X (distributed) and the PostgreSQL/Oracle
-editions are not added as dialects: their engines are not open, and the PostgreSQL edition is covered by PostgreSQL.
+the `IMCI` columnar engine returns the same results (excluded: plans). PolarDB-X (distributed) is the
+next section; the PostgreSQL/Oracle editions are not added as dialects (closed engines; the PostgreSQL edition is
+covered by PostgreSQL).
+
+### PolarDB-X (CN 5.4.19, DN 8.0.32)
+
+The "PolarDB" of the ValScope paper is PolarDB-X, the distributed edition (`dialect-docs/README.md` of the project:
+its server reports the data node `8.0.32-X-Cluster`), not PolarDB for MySQL. Its dialect is `PolarDBX`
+(`src/data/dialects/PolarDBX.v`; `PolarDBX5_4_19` in `Versions.v`): the MySQL kernel (`mysql_vs`, which is the data
+node's semantics, MySQL 8.0.32) under PolarDB-X's session, with the constructs that its compute node accepts and the
+functions that its validator knows. Sources: the compute node's source (`polardb/polardbx-sql`, tag
+`polardbx-sql-5.4.19-20250822-17558320`, commit `b1019bbf`) and runs on the Docker image `polardbx/polardb-x:latest`
+(CN `5.6.29-PXC-5.4.19-SNAPSHOT`, DN `8.0.32-X-Cluster-8.4.19`), recorded in `tools/spec/dialect_probes/polardbx-5.4.19/`
+(`run_probes.py` runs them again; `setup.sql` creates the table, `constructs.sql`, `functions.sql` and `plan.sql`
+hold the queries, each `.out` the server's text). The official manual (`doc.polardbx.com`) could not be archived:
+its host is not reachable from the development environment, so no row rests on it.
+
+- **Session.** `sql_mode` `NO_ENGINE_SUBSTITUTION` (bare columns and `SELECT DISTINCT ... ORDER BY` a column that is
+  not selected are accepted; `||` is OR), `utf8mb4_general_ci` for the columns of a `drds` database (the default mode
+  of `CREATE DATABASE`) and `utf8mb3_general_ci` for the connection: PAD SPACE, case and accent insensitive;
+  `div_precision_increment` 4, `group_concat_max_len` 1024.
+- **Constructs.** `INTERSECT`, `EXCEPT`, `MINUS`; no `INTERSECT ALL` or `EXCEPT ALL`; `RIGHT JOIN`, no `FULL JOIN`
+  or `LATERAL`; `ROLLUP`, `CUBE`, `GROUPING SETS`, `GROUPING`; windows in `ROWS` and `RANGE` (no `GROUPS`,
+  `EXCLUDE`, `IGNORE NULLS`, `FROM LAST`; `RANGE` only over one key; `RANK`, `DENSE_RANK`, `PERCENT_RANK` and
+  `CUME_DIST` need an `ORDER BY`, while `LAG` and `LEAD` do not, which the model's single feature
+  `F_No_Order_List` cannot express: it rejects all six); `FETCH FIRST n ROWS ONLY` without `WITH TIES` or `PERCENT`;
+  `WITH RECURSIVE`, `ANY`/`ALL`, row `IN`. The set operators have one precedence, left to right
+  (`SELECT 1 UNION SELECT 1 INTERSECT SELECT 2` is empty): `tools/spec/sql2coq.py --dialect PolarDBX` parses so.
+- **Parsed and ignored.** `FILTER (WHERE ...)` and `NULLS FIRST/LAST` are accepted and dropped from the plan
+  (`plan.out`: the text pushed down has neither; `COUNT(*) FILTER (WHERE a > 1)` counts every row). These are
+  wrong results, not semantics: the record does not support them, so no relation proved for PolarDB-X uses them.
+- **Functions.** The compute node checks each call against its operator table before anything is pushed down;
+  `REGEXP_LIKE`, `REGEXP_INSTR`, `REGEXP_SUBSTR`, `REGEXP_REPLACE`, `ANY_VALUE`, `INET_ATON`, `INET_NTOA`,
+  `IS_IPV4`, `JSON_OVERLAPS` (and the model's synonym `TIMESTAMP_DIFF`) are refused (error 4526) though the data node
+  has them; `pdx_missing_functions` removes them from the MySQL tables. Every other function of the MySQL record
+  was called (`functions.out`). Not done yet: a closeout of the functions that only the compute node has
+  (`docs/closeouts/`), which needs an extractor of `TddlOperatorTable` in `tools/functions/catalogue.py`.
+- **Plan-dependent, not modelled.** A query over tables of one group is pushed down whole, and the data node
+  computes it as MySQL 8.0.32 does (`SELECT a / 3 FROM t` is `0.3333`). Where the compute node computes an
+  expression itself, it differs: an expression of constants is folded by the optimizer, where `7 / 2` is
+  `3.500000000` and `1 / 7` is `0.142857142` (the quotient truncated at the scale of `FastDecimalUtils.div`,
+  `frac1 + frac2 + 4` rounded up to a multiple of 9, never rounded to `frac1 + 4`), `9223372036854775807 + 1`
+  wraps around, `'abc' REGEXP 'B'` is case sensitive and `'a' LIKE 'a '` is true. The compute node also prints the
+  data node's doubles in Java's notation (`1.0`, `1.0E-4`). Which node computes an expression is a choice of the
+  optimizer, so one deterministic record cannot follow it; these differences are listed for the testing tools,
+  which should not compare such results across engines.
 
 ### SQLite (4.7)
 
@@ -243,20 +303,56 @@ insensitive for ASCII); `reverse_unordered_selects` changes only unspecified ord
 
 ### OceanBase MySQL mode (4.8)
 
-Functions: `docs/closeouts/OceanBaseMySQL.md` (527 names registered by `REG_OP`; 72 not modelled yet, mostly the array,
-map and vector functions of 4.3). Constructs: as MySQL, with the differences of the table "Where the dialects differ"
-(`PAD SPACE` collation, `MINUS`, `FULL JOIN`, `GROUPING SETS` in MySQL mode). Hints have no semantic effect. Conformance:
-768/769 of the recorded results (`docs/CONFORMANCE.md`). Functions of the Oracle mode: `docs/closeouts/OceanBaseOracle.md`.
+Functions: `docs/closeouts/OceanBaseMySQL.md`, regenerated at the release of the ValScope paper, OceanBase CE 4.4.2.1
+(tag `v4.4.2_CE_BP1`, `8cf64ed`): 507 names registered by `REG_OP`; 65 not modelled yet, mostly the array and map
+functions of 4.3 (the master of November 2026 had 527 and 72). Constructs: as MySQL, with the differences of the table
+"Where the dialects differ" (`PAD SPACE` collation, `MINUS`, `FULL JOIN`, `GROUPING SETS` in MySQL mode). Hints have no
+semantic effect. Conformance: 768/769 of the recorded results of the test suite (`docs/CONFORMANCE.md`). Functions of
+the Oracle mode: `docs/closeouts/OceanBaseOracle.md`.
+
+**Checked on a real server (2026-12-18).** OceanBase CE 4.4.2.1 (`oceanbase/oceanbase-ce` in Docker, a MySQL tenant;
+`version()` is `5.7.25-OceanBase_CE-v4.4.2.1`, build `8cf64ed`) was run for the first time against the record, with
+the documentation of `oceanbase-doc` at `V4.4.2` (`657fc5a`) as the reference. The probes and the recorded answers are
+in `tools/spec/oceanbase/` (`probe.py`; outputs in `tools/spec/oceanbase/4.4.2.1/`):
+
+- the defaults of a new session (`server.txt`): `sql_mode` `STRICT_ALL_TABLES,NO_ZERO_IN_DATE,NO_AUTO_CREATE_USER`,
+  `utf8mb4_general_ci`, `div_precision_increment` 4, `group_concat_max_len` 1024, as `ob_my_default_session`;
+- one query for each construct of `SqlFull.feature` (`constructs.tsv`, answers in `constructs.out`):
+  `src/testing/Test_OceanBase442.v` checks that `ob_my_supports` gives what the server accepts. Two flags were wrong
+  and are corrected: `IGNORE NULLS` / `RESPECT NULLS` and `NTH_VALUE ... FROM LAST` are accepted (the grammar has
+  `opt_respect_or_ignore_nulls` and `opt_from_first_or_last`; the documentation pages `first_value` and `nth-value`
+  of the MySQL mode). Also recorded: `INTERSECT DISTINCT`, `FETCH FIRST ... ROWS ONLY` and `OFFSET ... FETCH` are
+  syntax errors in MySQL mode; `VALUES ROW (...)` is accepted;
+- 70 queries on values (`values.test`, answers in `values.result`: collation and padding, `||`, division and its
+  scale, `DIV`, `MOD`, conversions of strings, three-valued logic, `GREATEST`, `SUBSTR`, `GROUP_CONCAT`, integer
+  overflow, subqueries, `ROLLUP`, windows, `IGNORE NULLS`, `FROM LAST`): 55 are in the translated fragment, and
+  `Test_OceanBase442.v` checks them under `OceanBaseMySQL`. Three differ, each with its reason in the test: two are
+  the value kept for a group of strings equal under the collation (`'a'`, `'A'`, `'a '`), which depends on the order
+  of storage (I11 of `OPEN_ISSUES.md`; MySQL 8.4.13 behaves as OceanBase); one is `ROUND(x, d)` with `d` a string or a
+  non-integer, where OceanBase rounds `d` and keeps the scale of `x` (`round(1.2345, '2')` is `1.2300`; MySQL 8.4.13,
+  MariaDB 12.0.2 and TiDB 8.5.3 give `1.23`): not modelled yet.
+- The run found one error of the MySQL family kernel, corrected in `MySQL.v` (`my_z_arg`): an integer argument given
+  as a string is the integer it starts with, not its rounded value (`CAST('12.5' AS SIGNED)` and `repeat('x', '2.6')`
+  give 12 and `'xx'`; the same on MySQL 8.4.13, MariaDB 12.0.2 and TiDB 8.5.3, run on the same day).
+- Random differential testing (`tools/spec/live_diff.py --engine oceanbase`, seeds 1 and 2): 3,400 generated
+  queries over random tables (integers with NULLs, short strings; arithmetic, comparisons, `CASE`, `BETWEEN`, `IN`,
+  `LIKE`, grouping, joins, `UNION`/`INTERSECT`/`EXCEPT`/`MINUS`, subqueries), 50 rejected by the server, 3,103
+  translated and checked by the extracted interpreter: no difference.
+
+Not covered: the Oracle mode (the CE image has no Oracle tenant), accent folding of `utf8mb4_general_ci`
+(`'ä' = 'a'`), and the 65 functions above.
 
 ## Versions (TODO 4.10)
 
 `src/data/dialects/Versions.v` gives the release which introduced each construct (`introduced`), per family
-(PostgreSQL, MySQL, SQLite, MariaDB, TiDB), and `at_version d fam v` restricts a dialect to the constructs of
+(PostgreSQL, MySQL, SQLite, MariaDB, TiDB, OceanBase, PolarDB-X), and `at_version d fam v` restricts a dialect to the constructs of
 version `v` (`at_version_sub`: a version never extends a dialect). Named versions: `MySQL57`, `MySQL80` (8.0.30),
-`MySQL84`, `MySQL94`, `PostgreSQL12`, `PostgreSQL17`, `SQLite3_24`, `SQLite3_45`, `MariaDB10_4`, `MariaDB10_6`, `TiDB4`,
-`TiDB8_5`. Within a record only the acceptance of constructs depends on the version; the values of functions are
-those of the latest version (a function added in a release is accepted by earlier ones). `MySQL94` restricts its own
-record, `MySQL_9_4`, which differs from `MySQL` in values (the decimal rounding of MySQL 9.3). Tests: `src/testing/Test_Versions.v`.
+`MySQL84`, `MySQL94`, `PostgreSQL12`, `PostgreSQL17`, `SQLite3_24`, `SQLite3_45`, `MariaDB10_4`, `MariaDB10_6`,
+`MariaDB12_0`, `TiDB4`, `TiDB8_5`, `OceanBase4_4_2` (4.4.2.1, MySQL mode; `LATERAL` from 4.2.2 by the 4.4.2
+documentation), `PolarDBX5_4_19`.
+Within a record only the acceptance of constructs depends on the version; the values of functions are those of the
+latest version (a function added in a release is accepted by earlier ones). `MySQL94` restricts its own record,
+`MySQL_9_4`, which differs from `MySQL` in values (the decimal rounding of MySQL 9.3). Tests: `src/testing/Test_Versions.v`.
 
 ## OceanBase Oracle mode (closeout, TODO 4.9)
 

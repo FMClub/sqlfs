@@ -22,9 +22,9 @@ Definition text (d : vsem) (e : sexpr) : string :=
   end.
 
 (** the counterexample: [VERSION ()] *)
-Example version_percona : text Percona (fn "version" []) = "8.0.36-28". Proof. vm_compute; reflexivity. Qed.
+Example version_percona : text Percona (fn "version" []) = "8.0.43-34". Proof. vm_compute; reflexivity. Qed.
 Example version_mysql : text MySQL (fn "version" []) = "8.0.36". Proof. vm_compute; reflexivity. Qed.
-Example version_calls : calls_version (select_where [as_ (fn "cast_string" [fn "version" []]) c0] [] c_true) = true.
+Example version_calls : percona_specific (select_where [as_ (fn "cast_string" [fn "version" []]) c0] [] c_true) = true.
 Proof. vm_compute; reflexivity. Qed.
 
 (** a query without [VERSION ()]: the theorem gives the same rows, whatever the database *)

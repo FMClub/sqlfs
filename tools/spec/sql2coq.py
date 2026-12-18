@@ -287,8 +287,9 @@ class P:
 
     def query_body(self):
         # INTERSECT binds tighter than UNION and EXCEPT in PostgreSQL and MySQL (8.0.31); SQLite and
-        # Oracle give them the same precedence, from left to right
-        tight = ENGINE in ('postgresql', 'mysql')
+        # Oracle give them the same precedence, from left to right, and so does PolarDB-X (SELECT 1 UNION SELECT 1
+        # INTERSECT SELECT 2 is empty: tools/spec/dialect_probes/polardbx-5.4.19/)
+        tight = ENGINE in ('postgresql', 'mysql') and DIALECT != 'PolarDBX'
         q = self.intersect_term() if tight else self.select_or_paren()
         while self.kw('union', 'intersect', 'except', 'minus'):
             op = self.peek()[1].lower()
@@ -768,6 +769,18 @@ class P:
             self.eat_kw('as')
             alias = self.ident()
             return ('tfun', 'json_table', [doc, rowpath] + paths, False, alias, cols)
+        if self.op('(') and name.lower() in ('percona_sequence_table', 'sequence_table') and DIALECT == 'Percona':
+            # Percona: PERCONA_SEQUENCE_TABLE (n) [AS] alias, one column `value` (the alias is mandatory: error 3667)
+            self.i += 1
+            arg = self.expr()
+            self.need_op(')')
+            self.eat_kw('as')
+            if self.peek()[0] != 'id' or self.kw('join', 'inner', 'left', 'right', 'cross', 'natural', 'straight_join',
+                                                   'on', 'where', 'group', 'order', 'limit', 'having', 'union',
+                                                   'intersect', 'except', 'using', 'window'):
+                raise Skip('sequence table without an alias')
+            alias = self.ident()
+            return ('tfun', name.lower(), [arg], False, alias, ['value'])
         if self.op('(') and ENGINE in ('postgresql', 'sqlite'):
             # a table function: name (args) [WITH ORDINALITY] [AS] alias [(columns)]
             self.i += 1
@@ -1430,6 +1443,8 @@ SESSION_DIALECTS = {
     'MySQL94': ('my94_default_session', 'MySQL 9.4', 'my_supports', _MY_MODES),
     'Percona': ('my_default_session', 'Percona Server for MySQL', 'my_supports', _MY_MODES),
     'PolarDB': ('my_default_session', 'PolarDB for MySQL', 'polar_supports', _MY_MODES),
+    # PolarDB-X: the MySQL kernel under its session, without the functions its compute node refuses (PolarDBX.v)
+    'PolarDBX': ('pdx_default_session', 'PolarDB-X', 'pdx_supports', frozenset(['NO_ENGINE_SUBSTITUTION'])),
     'TiDB': ('tidb_default_session', 'TiDB', 'tidb_supports', _MY_MODES | {'NO_AUTO_CREATE_USER'}),
     'MariaDB': ('maria_default_session', 'MariaDB', 'maria_supports',
                 frozenset(['STRICT_TRANS_TABLES', 'ERROR_FOR_DIVISION_BY_ZERO', 'NO_AUTO_CREATE_USER',
@@ -1596,11 +1611,16 @@ def session_dialect():
 
     def ob(b):
         return 'None' if b is None else '(Some %s)' % ('true' if b else 'false')
-    return '(mysql_vs (my_with %s %s %s %s %s) %s %s)' % (
+    session = '(my_with %s %s %s %s %s)' % (
         base, ob(ofgb), ob(pipes),
         'None' if SESSION['div'] is None else '(Some %d%%nat)' % SESSION['div'],
-        'None' if SESSION['gcml'] is None else '(Some %d%%N)' % SESSION['gcml'],
-        coq_str(name), sup)
+        'None' if SESSION['gcml'] is None else '(Some %d%%N)' % SESSION['gcml'])
+    if DIALECT == 'PolarDBX':
+        return '(polardbx_vs %s)' % session
+    if DIALECT == 'Percona':
+        # the record of Percona has its own table functions (Percona.v)
+        return '(percona_vs %s)' % session
+    return '(mysql_vs %s %s %s)' % (session, coq_str(name), sup)
 
 
 # the size of FLOAT: binary32 in the MySQL family, binary64 in SQLite and PostgreSQL (set by slt2coq)
@@ -3692,7 +3712,7 @@ def process(path, out, stats):
 
 HEADER = """Require Import List String ZArith NArith.
 Require Import FiniteSet Values TuplesImpl GenericInstance SqlSyntax SqlFull SqlFullSyntax Dialects
-        PostgreSQL MySQL SQLite OceanBase MariaDB TiDB Percona PolarDB Versions SpecRunner.
+        PostgreSQL MySQL SQLite OceanBase MariaDB TiDB Percona PolarDB PolarDBX Versions SpecRunner.
 Import ListNotations.
 Open Scope string_scope.
 """
@@ -3727,7 +3747,8 @@ def main():
     DIALECT = dialect
     ENGINE = {'PostgreSQL': 'postgresql', 'SQLite': 'sqlite', 'OceanBaseOracle': 'oracle'}.get(dialect, 'mysql')
     global SERVER_VERSION
-    SERVER_VERSION = {'MariaDB': 110400, 'TiDB': 80011, 'OceanBaseMySQL': 50725, 'PolarDB': 80018, 'MySQL94': 90400}.get(dialect, 80400)
+    SERVER_VERSION = {'MariaDB': 110400, 'TiDB': 80011, 'OceanBaseMySQL': 50725, 'PolarDB': 80018,
+                      'PolarDBX': 80032, 'MySQL94': 90400}.get(dialect, 80400)
     stats = {'selects': 0, 'translated': 0, 'no_result': 0, 'skipped_files': 0, 'skip': {}}
     # two result files of the same name in different directories (TiDB: executor/integration.result,
     # planner/core/integration.result) would write the same Spec file: they are named after their directory too

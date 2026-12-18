@@ -1,0 +1,12 @@
+select version()	5.6.29-PXC-5.4.19-SNAPSHOT
+select @@sql_mode, @@collation_connection, @@collation_server, @@div_precision_increment, @@group_concat_max_len	NO_ENGINE_SUBSTITUTION utf8mb3_general_ci utf8mb3_general_ci 4 1024
+show create database p	p CREATE DATABASE `p` CHARSET = `utf8mb4` COLLATE = `utf8mb4_general_ci` MODE = 'drds'
+drop table if exists t	
+create table t (a int, b varchar(10), c decimal(10,2), d double)	
+show create table t	t CREATE TABLE `t` (
+	`a` int DEFAULT NULL,
+	`b` varchar(10) COLLATE utf8mb4_general_ci DEFAULT NULL,
+	`c` decimal(10, 2) DEFAULT NULL,
+	`d` double DEFAULT NULL
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 DEFAULT COLLATE = utf8mb4_general_ci  
+insert into t values (1,'a',1.50,2.5),(2,'A ',-1.00,null),(null,'b',0,1e0),(7,null,null,0.5)	
