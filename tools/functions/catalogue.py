@@ -320,7 +320,7 @@ MY_FAMILY = [
     (r'^(get_lock|release_lock|release_all_locks|is_free_lock|is_used_lock|sleep|benchmark|master_pos_wait|'
      r'source_pos_wait|master_gtid_wait|binlog_gtid_pos|wsrep_|gtid_subset|gtid_subtract|ps_current_thread_id|'
      r'ps_thread_id|load_file|current_role|current_role_in|current_user_in|current_user_priv|roles_graphml|'
-     r'icu_version|is_enabled_role|tidb_|current_resource_group|effective_tenant|is_serving_tenant|host_ip|'
+     r'icu_version|is_enabled_role|tidb_|get_mvcc_info|current_resource_group|effective_tenant|is_serving_tenant|host_ip|'
      r'rpc_port|ob_|last_trace_id|last_execution_id|last_refresh_scn|current_scn|merging_frozen_time|'
      r'startup_mode|decode_trace_id|audit_log_|get_sys_var|get_user_var|getvar|setvar|getparam|'
      r'nextval|setval|lastval|scn_to_timestamp|timestamp_to_scn|ora_login_user|userenv|sys_guid|schemas|'

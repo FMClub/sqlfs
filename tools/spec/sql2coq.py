@@ -2393,6 +2393,10 @@ class QTr:
             rq, rn, _, _ = self.query(r, parent)
             if ln != rn:
                 raise Skip('set op arity')
+            # MINUS is not a set operator of these dialects: MySQL 9.4, MariaDB 12.0.2, Percona 8.0.43 and
+            # TiDB v8.5.3 reject [SELECT 1 MINUS SELECT 2] (error 1064, tools/spec/tidb/results_v8.5.3.txt)
+            if op == 'minus' and DIALECT in ('MySQL', 'MariaDB', 'Percona', 'TiDB'):
+                raise Skip('minus (not a set operator of the dialect)')
             o = {'union': 'Union', 'intersect': 'Inter', 'except': 'Diff', 'minus': 'Diff'}[op]
             return '(set_op_ %s %s %s %s)' % (o, 'Set_All' if allq else 'Set_Distinct', lq, rq), ln, False, lnames
         raise Skip('query')

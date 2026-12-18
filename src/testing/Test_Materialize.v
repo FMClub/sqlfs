@@ -172,9 +172,10 @@ Proof. check. Qed.
     table or a common table expression: it rounds a [DECIMAL] to its scale where an operation which
     removes duplicates ([DISTINCT], [UNION], [EXCEPT]) produces the rows a query reads, and keeps the
     value where MySQL and MariaDB round a grouped block, a [HAVING], a [LIMIT], a window, a block without
-    a table and a recursive common table expression ([tmp_dedup]). [AVG] is left out: TiDB's [AVG(y)]
-    holds 4 places ([SELECT AVG(y)*100000000 FROM t] is [-33330000.0000]), a difference of its record
-    which is not about temporary tables. *)
+    a table and a recursive common table expression ([tmp_dedup]). Re-run on TiDB v8.5.3 on 2026-12-18
+    with the same SQL (the cases [mat_*] of [tools/spec/tidb/probes_v8.5.3.sql]): the same texts. TiDB's
+    [AVG(y)] holds its scale only ([SELECT AVG(y)*100000000 FROM t] is [-33330000.0000]), a rule of its
+    [AVG] and not of temporary tables (the case [aggregate]). *)
 Notation big30 e := (fn "*" [e; int 1000000000000000000000000000000]).
 (** [y * 0.0000000000000003 * 0.000000000000005]: a product of scale 30 (16 + 15 places, capped at
     [DECIMAL_MAX_SCALE]) which holds 31 places: [-0.0000000000000000000000000000015] for [y = -1] *)
@@ -186,7 +187,8 @@ Definition m2 := "-2.000000000000000000000000000000".
 Definition z30 := "0.000000000000000000000000000000".
 
 Definition tidb_cases : list spec_case :=
-  [ case "merged" (outer third_m1) [["-33333333.3000"]]
+  [ case "aggregate" (outer avg_y) [["-33330000.0000"]] "SELECT a*100000000 FROM (SELECT AVG(y) a FROM t) d";
+    case "merged" (outer third_m1) [["-33333333.3000"]]
       "SELECT a*100000000 FROM (SELECT y/3 a FROM t WHERE y = -1) d";
     case "distinct" (outer (select_distinct [as_ third a] [from_table "t"] is_m1)) [["-33330000.0000"]]
       "SELECT a*100000000 FROM (SELECT DISTINCT y/3 a FROM t WHERE y = -1) d";
@@ -304,7 +306,10 @@ Proof. check. Qed.
       the sub-query (a semi join over a hash aggregation), as [INTERSECT] does (TB2 of SQLMRLab);
     - a [DECIMAL] holding more than 30 places has no key in TiDB: [UNION] keeps its duplicates
       ([SELECT y*0.0000000000000003*0.000000000000005 a FROM t WHERE y = 0 UNION SELECT 0] has three
-      rows), [INTERSECT] fails with error 8029 [Bad Number]; MySQL 8.4 gives one row and [-0.0...02]. *)
+      rows), [INTERSECT] fails with error 8029 [Bad Number]; MySQL 8.4 gives one row and [-0.0...02].
+      On v8.5.3 and v8.5.4 (2026-12-18, the probes [nm_wide_union] and [nm_wide_intersect]) the [UNION]
+      still has three rows, and [SELECT y*0.0000000000000003*0.000000000000005 a FROM t WHERE y = 0
+      INTERSECT SELECT 0] gives its row twice instead of an error. *)
 
 (** PostgreSQL's [numeric] keeps its digits in a temporary table: [tmp_store] is the identity there, and
     the aggregate read through a derived table is the aggregate itself *)

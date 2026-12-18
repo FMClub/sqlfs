@@ -223,6 +223,11 @@ run 4, on the same cases). The 35 cases which pass now are regular expressions: 
 comments, `\10`, the groups of a lookahead. 4 cases of `regular_expressions_func` remain (`(?x)`, a set operation
 of ICU).
 
+**TiDB v8.5.3 probes** (`TiDB`, 2026-12-18): `tools/spec/tidb/probes_v8.5.3.sql` run on `pingcap/tidb:v8.5.3`;
+`tools/spec/tidb/check.sh` translates **80** statements, **3** fail, all known (a `DECIMAL` of more than 30 places
+under `UNION` and `INTERSECT`, a defect of the engine; `TRANSLATE`, not modelled). The probes the translator does not
+read are checked by `Test_TiDB.v`, `Test_Versions.v` and `Test_Materialize.v`. See `tools/spec/tidb/README.md`.
+
 **TiDB integration tests** (`TiDB`, TODO 5.2): `tests/integrationtest/r` (273 files), `suite_run.sh TiDB tidb`; a script
 stops at the first change of `sql_mode`, collation, character set or time zone (the tests of the new collation framework
 start with one). Run 2: **1935** translated, **125** fail, 2 files over the memory limit. The groups: 38 timestamp

@@ -479,6 +479,17 @@ def recursive_terms():
     assert case(out, 'a:0') == '' and case(out, 'a:1') == '' and 'with_rec' in case(out, 'a:2'), out
 
 
+@test
+def minus_not_a_set_operator():
+    """MINUS is a set operator of OceanBase, not of TiDB v8.5.3 nor MySQL (error 1064 on both servers): the
+    translator leaves the statement out for these dialects, and keeps it for OceanBase."""
+    text = "SELECT 1 MINUS SELECT 2;\nError 1064: You have an error in your SQL syntax\n"
+    tidb = translate('TiDB', {'a': text})['a']
+    ob = translate('OceanBaseMySQL', {'a': text.replace('Error 1064: You have an error in your SQL syntax', '1\n1')})['a']
+    assert 'MINUS' not in tidb, tidb
+    assert 'set_op_ Diff' in ob, ob
+
+
 def main():
     failed = 0
     for t in TESTS:

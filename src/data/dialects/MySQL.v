@@ -672,6 +672,8 @@ Definition my_symbol_table_raw : list (string * (list value -> value)) :=
                              match my_temporal_number v with
                              | Some (q, _) => Value_Z (Some (Qround.Qfloor (Qplus (Qcanon.this q) (1 # 2))))
                              | None => Value_Z None end
+                           (* a string: the digits of its integer part ([int_prefix]: ['3.7'] is 3, not 4) *)
+                           | Value_string (Some t) :: nil | Value_C (Some (t, _)) :: nil => Value_Z (Some (int_prefix t))
                            | v :: nil => Value_Z (z_arg v) | _ => Value_Z None end)
   :: ("cast_numeric", fun l => match l with
                                | v :: nil => match lenient v with Some n => Value_Q (Some (Qc_of_num n)) | None => Value_Q None end
@@ -984,7 +986,9 @@ Definition my_symbol_table_raw : list (string * (list value -> value)) :=
                           | _ => Value_string None end)
   (* [CAST(x AS UNSIGNED)]: the value modulo 2^64 ([Item_func_unsigned]) *)
   :: ("cast_unsigned", fun l => match l with 
-                                | v :: nil => match z_arg v with 
+                                | v :: nil => match (match v with
+                                                     | Value_string (Some t) | Value_C (Some (t, _)) => Some (int_prefix t)
+                                                     | _ => z_arg v end) with 
                                               | Some z => Value_I (Some (Z.modulo z 18446744073709551616, 1%nat)) 
                                               | None => Value_I None end
                                 | _ => Value_I None end)
@@ -1040,7 +1044,14 @@ Definition my_aggregate_table : list (string * (list value -> value)) :=
      ("count", agg_count_by is_null)
   :: ("count(*)", fun l => Value_Z (Some (Z.of_nat (List.length l))))
   :: ("sum", my_agg_sum is_null)
-  :: ("avg", my_agg_avg div_precision_increment is_null)
+  (* TiDB's [AVG] of an exact number is a [DECIMAL] that holds its scale only (the argument's plus
+     [div_precision_increment]), rounded half away from zero, where MySQL holds more digits: over [-1],
+     [0], [0], [AVG(y)*100000000] is [-33330000.0000] on TiDB v8.5.3 and [-33333333.3000] on MySQL 8.4.13;
+     over one [1] and 31 [0], [AVG(a)*100000000] is [3130000.0000] and [3125000.0000]
+     ([tools/spec/tidb/results_v8.5.3.txt], [mat_avg], [v_avg_tie]) *)
+  :: ("avg", fun l => match my_agg_avg div_precision_increment is_null l with
+                      | Value_D (Some (q, _, s)) as v => if is_tidb then VDec (dec_round q s) s s else v
+                      | v => v end)
   :: ("min", agg_extremum_by is_null my_order is_Lt)
   :: ("max", agg_extremum_by is_null my_order is_Gt)
   :: ("group_concat", fun l => truncate_text (ms_group_concat_max_len ss) (agg_concat_by is_null "," l))
