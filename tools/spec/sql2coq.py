@@ -1440,7 +1440,7 @@ _MY_MODES = frozenset(['ONLY_FULL_GROUP_BY', 'STRICT_TRANS_TABLES', 'NO_ZERO_IN_
                        'ERROR_FOR_DIVISION_BY_ZERO', 'NO_ENGINE_SUBSTITUTION'])
 SESSION_DIALECTS = {
     'MySQL': ('my_default_session', 'MySQL', 'my_supports', _MY_MODES),
-    'MySQL94': ('my94_default_session', 'MySQL 9.4', 'my_supports', _MY_MODES),
+    'MySQL94': ('my_default_session', 'MySQL 9.4', 'my_supports', _MY_MODES),
     'Percona': ('my_default_session', 'Percona Server for MySQL', 'my_supports', _MY_MODES),
     'PolarDB': ('my_default_session', 'PolarDB for MySQL', 'polar_supports', _MY_MODES),
     # PolarDB-X: the MySQL kernel under its session, without the functions its compute node refuses (PolarDBX.v)
@@ -1620,6 +1620,9 @@ def session_dialect():
     if DIALECT == 'Percona':
         # the record of Percona has its own table functions (Percona.v)
         return '(percona_vs %s)' % session
+    if DIALECT == 'MySQL94':
+        # MySQL 9.4: the rounding of the decimal results of arithmetic (MySQL.v)
+        return '(my_round_dec_vs (mysql_vs %s %s %s))' % (session, coq_str(name), sup)
     return '(mysql_vs %s %s %s)' % (session, coq_str(name), sup)
 
 

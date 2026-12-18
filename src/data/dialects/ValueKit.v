@@ -883,7 +883,7 @@ Definition my_ddiv (incr : nat) (a b : Qc * nat * nat) : value :=
     VDec (dec_trunc (Qcdiv q1 q2) f) f (Nat.min (s1 + incr) my_max_scale).
 
 (** A decimal rounded to its scale ([s]) when it holds more digits ([f]): [my_decimal_round] in
-    [Item_func_numhybrid::val_decimal] of MySQL 9.3 and later ([my_rd] of MySQL.v). *)
+    [Item_func_numhybrid::val_decimal] of MySQL 9.3 and later ([my_round_dec_vs] of MySQL.v). *)
 Definition my_dec_to_scale (v : value) : value :=
   match v with
   | Value_D (Some (q, f, s)) => if Nat.ltb s f then VDec (dec_round q s) s s else v
