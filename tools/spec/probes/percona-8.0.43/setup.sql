@@ -1,0 +1,5 @@
+DROP DATABASE IF EXISTS probe;
+CREATE DATABASE probe;
+USE probe;
+CREATE TABLE t (a INT, b VARCHAR(10), d DECIMAL(10,2));
+INSERT INTO t VALUES (1, 'x', 1.00), (2, 'y', 2.50), (2, 'Y', NULL), (NULL, 'z', 0.10);

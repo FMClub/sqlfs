@@ -6,10 +6,12 @@
     functions ([same_core]), they give the same rows to every query on whose constructs they agree
     ([dialect_refinement], from [eval_congruence] of [SqlCongruence.v]).
 
-    Percona Server for MySQL is MySQL with another name: its record differs from the one of MySQL only by
-    the system function [VERSION ()] (["8.0.36-28"] and ["8.0.36"]), so that the two dialects give the same
-    rows to every query which does not call [VERSION ()] ([percona_refines_mysql]), and only to those
-    (the counterexample is in [Test_Refinement.v]). Acceptance is the same for both ([percona_accepts]). *)
+    Percona Server for MySQL 8.0.43-34 is MySQL 8.0.43 with a table function more: its record differs from the
+    one of MySQL only by the system function [VERSION ()] (["8.0.43-34"] and ["8.0.36"]) and by the table
+    functions [PERCONA_SEQUENCE_TABLE] and [SEQUENCE_TABLE] (which MySQL does not have), so that the two dialects
+    give the same rows to every query which uses neither ([percona_refines_mysql]), and only to those (the
+    counterexamples are in [Test_Refinement.v] and [Test_Percona.v]). They know the same scalar functions
+    ([percona_known]). *)
 Require Import List String Bool.
 Require Import FlatData SqlFull SqlCongruence Values GenericInstance Dialects SystemFuns ValueKit MySQL Percona.
 Import ListNotations.
@@ -105,39 +107,58 @@ Qed.
 Lemma percona_symb : forall s, s <> "version" -> vs_symb Percona s = vs_symb MySQL s.
 Proof.
 intros s Hs; destruct percona_sys as [vP [vM [X [EP EM]]]].
-unfold Percona, MySQL, mysql_vs; cbn [vs_symb]; unfold table_of_list.
+unfold Percona, percona_vs, with_table_funs, MySQL, mysql_vs; cbn [vs_symb]; unfold table_of_list.
 rewrite EP, EM; rewrite <- !app_comm_cons; apply aliases_other; exact Hs.
 Qed.
 
-(** the queries which call [VERSION ()] *)
-Definition calls_version {rel : Type} (q : squery TNull rel) : bool :=
-  existsb (fun u : use (TD MySQL) => match u with U_Symbol _ (Symbol _ "version") _ => true | _ => false end)
+(** the table functions differ only at the two names of the sequence table *)
+Lemma percona_table_fun : forall name, percona_tf_name name = false -> vs_table_fun Percona name = vs_table_fun MySQL name.
+Proof. intros name H; cbn [vs_table_fun Percona percona_vs with_table_funs]; unfold percona_table_funs; rewrite H; reflexivity. Qed.
+
+(** the queries which only Percona evaluates in its own way: those which call [VERSION ()] or use the
+    sequence table *)
+Definition percona_specific {rel : Type} (q : squery TNull rel) : bool :=
+  existsb (fun u : use (TD MySQL) => match u with
+                                     | U_Symbol _ (Symbol _ "version") _ => true
+                                     | U_Table_Fun _ name => percona_tf_name name
+                                     | _ => false end)
           (squery_uses (to_dialect MySQL q)).
 
 Theorem percona_refines_mysql :
-  forall (rel : Type) ORN basesort instance (q : squery TNull rel), calls_version q = false ->
+  forall (rel : Type) ORN basesort instance (q : squery TNull rel), percona_specific q = false ->
   forall ce env,
     eval_squery ORN (dialect_of Percona) basesort instance ce env (to_dialect Percona q) =
     eval_squery ORN (dialect_of MySQL) basesort instance ce env (to_dialect MySQL q).
 Proof.
 intros rel ORN basesort instance q V; apply dialect_refinement; [exact percona_core | ].
-intros u Hu; destruct u as [f | f n | name | p | a]; unfold agree_d; cbn [agree].
+intros u Hu; unfold percona_specific in V.
+assert (W : forall b, (match u with
+                       | U_Symbol _ (Symbol _ "version") _ => true
+                       | U_Table_Fun _ name => percona_tf_name name
+                       | _ => false end) = b -> b = false).
+{ intros b E; subst b; destruct (match u with
+                       | U_Symbol _ (Symbol _ "version") _ => true
+                       | U_Table_Fun _ name => percona_tf_name name
+                       | _ => false end) eqn:B; [ | reflexivity].
+  assert (X : existsb (fun u : use (TD MySQL) => match u with
+                                     | U_Symbol _ (Symbol _ "version") _ => true
+                                     | U_Table_Fun _ name => percona_tf_name name
+                                     | _ => false end) (squery_uses (to_dialect MySQL q)) = true)
+    by (apply existsb_exists; exists u; split; [exact Hu | exact B]).
+  rewrite X in V; discriminate. }
+destruct u as [f | f n | name | p | a]; unfold agree_d; cbn [agree].
 - exact I.
 - destruct f as [s | v]; intros l _; [ | reflexivity].
   assert (Hs : s <> "version").
-  { intro E; subst s; unfold calls_version in V.
-    assert (W : existsb (fun u : use (TD MySQL) => match u with U_Symbol _ (Symbol _ "version") _ => true | _ => false end)
-                  (squery_uses (to_dialect MySQL q)) = true)
-      by (apply existsb_exists; eexists; split; [exact Hu | reflexivity]).
-    rewrite W in V; discriminate. }
+  { intro E; subst s; specialize (W true eq_refl); discriminate. }
   unfold vs_interp_symbol; rewrite (percona_symb s Hs); reflexivity.
-- reflexivity.
+- rewrite (percona_table_fun name (W _ eq_refl)); reflexivity.
 - intros; reflexivity.
 - intros; reflexivity.
 Qed.
 
-(** Percona accepts the queries which MySQL accepts, and conversely: the arities and the constructs are
-    those of MySQL, and the functions are the same names *)
+(** Percona knows the functions which MySQL knows, and only those: the arities and the constructs are those
+    of MySQL, and the functions are the same names *)
 Lemma percona_known : forall f n, vs_known_symbol Percona f n = vs_known_symbol MySQL f n.
 Proof.
 intros [s | v] n; [ | reflexivity]; unfold vs_known_symbol.

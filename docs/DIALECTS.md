@@ -91,7 +91,7 @@ case sensitivity of the collation, and by the constructs supported). The differe
 formal model captures, from the source of MariaDB and TiDB (`MariaDB/server` at `39281811`,
 `pingcap/tidb` at `e35413c`, November 2026) and from the documentation of PolarDB and Percona:
 
-| | MySQL 8 | MariaDB | TiDB | Percona Server | PolarDB (MySQL edition, 8.0.2) |
+| | MySQL 8 | MariaDB | TiDB | Percona Server 8.0.43-34 | PolarDB (MySQL edition, 8.0.2) |
 |---|---|---|---|---|---|
 | Default collation | `utf8mb4_0900_ai_ci`, NO PAD | `utf8mb4_uca1400_ai_ci`, PAD SPACE | `utf8mb4_bin`, PAD SPACE: case sensitive | as MySQL | as MySQL |
 | `ONLY_FULL_GROUP_BY` by default | yes | no | yes | yes | yes |
@@ -104,6 +104,7 @@ formal model captures, from the source of MariaDB and TiDB (`MariaDB/server` at 
 | `ROLLUP`, `CUBE`, `GROUPING SETS` | `WITH ROLLUP` | `WITH ROLLUP` | `WITH ROLLUP`, `GROUPING()` | `WITH ROLLUP` | `WITH ROLLUP` |
 | `NULLS FIRST/LAST` | no | no | no | no | no |
 | `DECIMAL` stored by a temporary table (`tmp_store`) | rounded to its scale where a derived table, CTE or set operation is materialized | as MySQL | rounded only where `DISTINCT` or a set operation produce the rows (`tmp_dedup`) | as MySQL | as MySQL |
+| Table functions | `JSON_TABLE` | not checked (the record has MySQL's) | not checked (the record has MySQL's) | `JSON_TABLE`, `PERCONA_SEQUENCE_TABLE` (`SEQUENCE_TABLE`) | not checked (the record has MySQL's) |
 | `LIKE`, `REGEXP` collation | of an operand with an explicit collation, else the session's (`like_coll`, `my_rx_coll`) | as MySQL | as MySQL | as MySQL | as MySQL |
 
 The rows of `INTERSECT ALL`, `FULL JOIN` and `LATERAL` for TiDB, and the last two rows, follow pull requests #84 to
@@ -112,8 +113,8 @@ The rows of `INTERSECT ALL`, `FULL JOIN` and `LATERAL` for TiDB, and the last tw
 Not covered for these systems: the Oracle mode of MariaDB (`sql_mode=ORACLE`), the functions which exist in
 only one of them (the tables are those of MySQL), TiDB's new-collation framework beyond `utf8mb4_bin`,
 the value of a bare column in MariaDB, and the optimizer-visible differences (which do not change results).
-Percona's source and the PolarDB engine are not open for the SQL layer in the same way: for these two the model
-relies on the documentation (`docs.percona.com` could not be fetched; the feature comparison was read through a mirror).
+The PolarDB engine is not open for the SQL layer in the same way: for it the model relies on the documentation.
+Percona Server 8.0.43-34 is modelled from its source and server runs (section 4.5 below).
 
 ## Closeouts of the dialects (TODO 4.1-4.8)
 
@@ -190,10 +191,18 @@ temporary tables follow `tmp_dedup`. `TABLESAMPLE` excluded (random).
 
 ### Percona Server (4.5)
 
-Percona Server's SQL layer is MySQL's; its source (`percona/percona-server`) was not available in the development
-environment, so the diff of `sql/` against MySQL could not be made. From the Percona documentation: no additional
-`SELECT` syntax; extra functions are server-administration ones (excluded for the same reason as MySQL's). The dialect
-`Percona` is `MySQL` (`Percona.v`), and its function catalogue is `docs/closeouts/MySQL.md`. Open: the diff from source.
+Pinned to Percona Server for MySQL 8.0.43-34, the release of the ValScope paper (`Percona8_0_43` in `Versions.v`,
+`VERSION ()` = `8.0.43-34`). The SQL layer was diffed against MySQL 8.0.43 from source (`percona/percona-server` at
+`Percona-Server-8.0.43-34`, `mysql/mysql-server` at `mysql-8.0.43`) and every behaviour was checked on the Docker
+server, next to MySQL 8.0.43 and 8.4.7: `docs/closeouts/Percona.md` classifies every changed file and
+`tools/spec/probes/percona-8.0.43/` holds the probes and their outputs. One change reaches the result of a query:
+the table function `PERCONA_SEQUENCE_TABLE (n)` (deprecated name `SEQUENCE_TABLE`): the rows `0 .. n - 1` of a column
+`value BIGINT UNSIGNED`, `n` converted as `val_int`, at most `@@tf_sequence_table_max_upper_bound` (1048576) rows,
+lateral as `JSON_TABLE`. It is modelled (`ps_sequence_table`, `Test_Percona.v`). `PERCONA_SEQUENCE_TABLE` and
+`CLUSTERING` are reserved words (lexical). No built-in function is added (`sql/item_create.cc` is unchanged); the
+hash functions are components that the default server does not load. The default session is MySQL's. So `Percona`
+is `MySQL` with the sequence table and its version string, and `percona_refines_mysql` (`Refinement.v`) proves
+that they give the same rows to every query which neither calls `VERSION ()` nor uses the sequence table.
 
 ### PolarDB (4.6)
 

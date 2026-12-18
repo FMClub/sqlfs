@@ -768,6 +768,18 @@ class P:
             self.eat_kw('as')
             alias = self.ident()
             return ('tfun', 'json_table', [doc, rowpath] + paths, False, alias, cols)
+        if self.op('(') and name.lower() in ('percona_sequence_table', 'sequence_table') and DIALECT == 'Percona':
+            # Percona: PERCONA_SEQUENCE_TABLE (n) [AS] alias, one column `value` (the alias is mandatory: error 3667)
+            self.i += 1
+            arg = self.expr()
+            self.need_op(')')
+            self.eat_kw('as')
+            if self.peek()[0] != 'id' or self.kw('join', 'inner', 'left', 'right', 'cross', 'natural', 'straight_join',
+                                                   'on', 'where', 'group', 'order', 'limit', 'having', 'union',
+                                                   'intersect', 'except', 'using', 'window'):
+                raise Skip('sequence table without an alias')
+            alias = self.ident()
+            return ('tfun', name.lower(), [arg], False, alias, ['value'])
         if self.op('(') and ENGINE in ('postgresql', 'sqlite'):
             # a table function: name (args) [WITH ORDINALITY] [AS] alias [(columns)]
             self.i += 1
@@ -1595,6 +1607,12 @@ def session_dialect():
 
     def ob(b):
         return 'None' if b is None else '(Some %s)' % ('true' if b else 'false')
+    if DIALECT == 'Percona':
+        # the record of Percona has its own table functions (Percona.v)
+        return '(percona_vs (my_with %s %s %s %s %s))' % (
+            base, ob(ofgb), ob(pipes),
+            'None' if SESSION['div'] is None else '(Some %d%%nat)' % SESSION['div'],
+            'None' if SESSION['gcml'] is None else '(Some %d%%N)' % SESSION['gcml'])
     return '(mysql_vs (my_with %s %s %s %s %s) %s %s)' % (
         base, ob(ofgb), ob(pipes),
         'None' if SESSION['div'] is None else '(Some %d%%nat)' % SESSION['div'],

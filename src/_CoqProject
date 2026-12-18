@@ -161,6 +161,7 @@ testing/Test_Relate.v
 testing/Test_Typing.v
 testing/Test_TypeOf.v
 testing/Test_Refinement.v
+testing/Test_Percona.v
 testing/Test_Fetch.v
 testing/Test_MariaDB.v
 testing/Test_Session.v

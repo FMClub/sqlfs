@@ -479,6 +479,22 @@ def recursive_terms():
     assert case(out, 'a:0') == '' and case(out, 'a:1') == '' and 'with_rec' in case(out, 'a:2'), out
 
 
+@test
+def percona_sequence_table():
+    """Percona 8.0.43-34: PERCONA_SEQUENCE_TABLE (n) AS alias is a table function of one column `value`, lateral; it
+    needs an alias (error 3667, not translated); the other dialects of the family do not read it as a table
+    function"""
+    text = ("SELECT x.a, s.value FROM (SELECT 2 a) x, PERCONA_SEQUENCE_TABLE(x.a) AS s;\na\tvalue\n2\t0\n2\t1\n"
+            "SELECT * FROM PERCONA_SEQUENCE_TABLE(3);\nERROR 3667 (42000): Every table function must have an alias\n"
+            "SELECT value FROM SEQUENCE_TABLE(2) s;\nvalue\n0\n1\n")
+    out = translate('Percona', {'a': text})['a']
+    c = case(out, 'a:0')
+    assert 'join_lateral' in c and '(from_fun "percona_sequence_table" [(col (Attr_Z "x.a"))] false [(Attr_Z "s.value")])' in c, out
+    assert case(out, 'a:1') == '', out
+    assert '(from_fun "sequence_table" [(int (2))]' in case(out, 'a:2'), out
+    assert 'percona_sequence_table' not in translate('MySQL', {'a': text})['a']
+
+
 def main():
     failed = 0
     for t in TESTS:
