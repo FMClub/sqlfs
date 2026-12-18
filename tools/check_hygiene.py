@@ -11,7 +11,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-DIALECT_NAMES = {'PostgreSQL', 'MySQL', 'SQLite', 'OceanBase', 'MariaDB', 'TiDB', 'Percona', 'PolarDB'}
+DIALECT_NAMES = {'PostgreSQL', 'MySQL', 'SQLite', 'OceanBase', 'MariaDB', 'TiDB', 'Percona', 'PolarDB', 'PolarDBX'}
 SRC = ROOT / 'src'
 
 

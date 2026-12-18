@@ -1,0 +1,144 @@
+select 7/2	3.500000000
+select 1/3	0.333333333
+select 1.5/3	0.500000000
+select 7.0/2	3.500000000
+select 1/7	0.142857142
+select 10/4.00	2.500000000
+select avg(a) from (select 1 a union all select 2) t	1.5000
+select avg(a) from (select 1.5 a union all select 2) t	1.7500
+select sum(a)/3 from (select 1 a) t	0.3333
+select 'a' = 'a '	1
+select 'a' = 'A'	1
+select 'a' like 'a '	1
+select 'ä' = 'a'	1
+select 'ß'='s'	1
+select 1 order by 1 nulls first	1
+select a from (select null a union all select 1) t order by a	NULL;1
+select a from (select null a union all select 1) t order by a desc	1;NULL
+select 'a' || 'b'	0
+select '12abc' + 1	13
+select '1e2' + 0	100
+select 'abc' = 0	1
+select 1 = '1.0'	1
+select 9223372036854775807 + 1	-9223372036854775808
+select 18446744073709551615	18446744073709551615
+select -9223372036854775808 - 1	9223372036854775807
+select 5 div 2	2
+select 5 % 0	NULL
+select 5 div 0	NULL
+select mod(-7,2)	-1
+select round(2.5), round(-2.5), round(2.5e0)	3 -3 2
+select truncate(1.999,2)	1.99
+select 1e0/3	0.3333333333333333
+select pow(2,0.5)	1.4142135623730951
+select concat('a',null)	NULL
+select concat_ws(',', 'a', null, 'b')	a,b
+select group_concat(a) from (select 1 a union all select 2) t	1,2
+select cast('2020-01-01' as date) + 1	20200102
+select least(1,'a')	1
+select greatest(1, null)	NULL
+select null <=> null	1
+select 1 in (1, null)	1
+select 2 in (1, null)	NULL
+select count(distinct a) from (select 'a' a union all select 'A') t	1
+select distinct a from (select 'a' a union all select 'A' union all select 'a ') t	a
+select a from (select 'b' a union all select 'A' union all select 'a') t order by a	A;a;b
+select a, count(*) from (select 1 a, 2 b) t group by b	1 1
+select distinct a from (select 1 a, 2 b) t order by b	1
+select row_number() over (order by a) from (select 1 a) t	1
+select sum(a) over (order by a groups between 1 preceding and current row) from (select 1 a) t	ERROR (4500, 'ERR-CODE: [PXC-4500][ERR_PARSER] syntax error, expect ), actual IDENTIFIER pos 37, line 1, column 32, token IDENTIFIER groups ')
+select sum(a) over (order by a range between 1 preceding and current row) from (select 1 a) t	1
+select sum(a) over (order by a rows between 1 preceding and current row exclude current row) from (select 1 a) t	ERROR (4500, 'ERR-CODE: [PXC-4500][ERR_PARSER] syntax error, expect ), actual IDENTIFIER pos 79, line 1, column 73, token IDENTIFIER exclude ')
+select first_value(a) ignore nulls over (order by a) from (select 1 a) t	ERROR (4500, "ERR-CODE: [PXC-4500][ERR_PARSER] syntax error, error in :'ignore nulls over (order by a) from (, pos 34, line 1, column 30, token IDENTIFIER nulls ")
+select nth_value(a,1) from last over (order by a) from (select 1 a) t	ERROR (4500, "ERR-CODE: [PXC-4500][ERR_PARSER] syntax error, error in :'from last over (order by a) from (select, pos 36, line 1, column 33, token OVER ")
+select rank() over () from (select 1 a) t	ERROR (4518, 'ERR-CODE: [PXC-4518][ERR_VALIDATE] : RANK or DENSE_RANK functions require ORDER BY clause in window specification ')
+select ntile(0) over (order by a) from (select 1 a) t	ERROR (4700, 'ERR-CODE: [PXC-4700][ERR_SERVER] server error by / by zero ')
+select a, count(*) from (select 1 a) t group by cube(a)	1 1;NULL 1
+select a, count(*) from (select 1 a) t group by rollup(a)	1 1;NULL 1
+select a, grouping(a) from (select 1 a) t group by a with rollup	1 0;NULL 1
+select 1 from dual where 1 = any (select 1)	1
+select 1 from dual where 1 = all (select 1)	1
+select 1 from dual where (1,2) in (select 1,2)	1
+select 1 from dual where 1 in (select 1 limit 1)	1
+select * from (select 1 a) x right join (select 1 a) y on x.a=y.a	1 1
+select 1 a order by a fetch first 1 rows only	1
+select 1 a order by a fetch first 50 percent rows only	ERROR (4500, 'ERR-CODE: [PXC-4500][ERR_PARSER] syntax error, expect ROW or ROWS, actual pos 44, line 1, column 38, token IDENTIFIER percent ')
+select 1 a order by a limit 1 offset 0	1
+with recursive r(n) as (select 1 union all select n+1 from r where n<3) select n from r	1;2;3
+select 1 union select 1 intersect select 2	
+select 1 except select 2	1
+select 1 except distinct select 2	ERROR (4500, "ERR-CODE: [PXC-4500][ERR_PARSER] syntax error, error in :'cept distinct select 2, pos 24, line 1, column 17, token DISTINCT ")
+select 1 union all select 1 minus select 1	
+select (select 1 union all select 2)	ERROR (4700, 'ERR-CODE: [PXC-4700][ERR_SERVER] server error by Subquery returns more than 1 row ')
+select 1 where 1	1
+select 1 from dual where 'abc'	
+select 1 from dual where 0.5	1
+select true + 1	2
+select 1 > 0	1
+select (1 > 0) + 1	2
+select stddev(a), variance(a) from (select 1 a union all select 2) t	0.5 0.25
+select bit_and(a), bit_or(a), bit_xor(a) from (select 1 a union all select 3) t	1 3 2
+select sum(a) from (select 'x' a) t	0
+select avg(distinct a) from (select 1 a union all select 1) t	1.0000
+select percent_rank() over (order by a), cume_dist() over (order by a) from (select 1 a union all select 2) t	0 0.5;1 1
+select regexp_like('abc','B')	ERROR (4526, 'ERR-CODE: [PXC-4526][ERR_FUNCTION_NOT_FOUND] No match found for function signature REGEXP_LIKE(<CHARACTER>, <CHARACTER>) ')
+select 'abc' regexp 'B'	0
+select regexp_replace('abc','b','x')	ERROR (4526, 'ERR-CODE: [PXC-4526][ERR_FUNCTION_NOT_FOUND] No match found for function signature REGEXP_REPLACE(<CHARACTER>, <CHARACTER>, <CHARACTER>) ')
+select json_extract('{"a":1}','$.a')	1
+select json_table	ERROR (4518, "ERR-CODE: [PXC-4518][ERR_VALIDATE] : Column 'json_table' not found in any table ")
+select median(1)	ERROR (4526, 'ERR-CODE: [PXC-4526][ERR_FUNCTION_NOT_FOUND] No match found for function signature MEDIAN(<NUMERIC>) ')
+select b regexp 'A' from t order by a	0;1;1;NULL
+select 'abc' regexp 'B', 'abc' like 'ABC'	0 1
+select b like 'A' from t where b = 'a'	1;0
+select a, count(*) filter (where a > 1) over () from t	ERROR (4500, 'ERR-CODE: [PXC-4500][ERR_PARSER] Not support and check the manual that corresponds to your CoronaDB server version ')
+select a, row_number() over (order by a nulls last) from t	NULL 1;1 2;2 3;7 4
+select sum(a) filter (where a > 1) from t group by b	3;NULL;7
+select a, a+1 from t order by 2 desc nulls first	7 8;2 3;1 2;NULL NULL
+select a from t union all select 1 order by a nulls last	NULL;1;1;2;7
+select a from t intersect all select a from t	ERROR (4500, "ERR-CODE: [PXC-4500][ERR_PARSER] syntax error, error in :'sect all select a from t, pos 29, line 1, column 27, token ALL ")
+select a from t except all select a from t	ERROR (4500, 'ERR-CODE: [PXC-4500][ERR_PARSER] EXCEPT ALL not support! ')
+select a, rank() over () from t	ERROR (4518, 'ERR-CODE: [PXC-4518][ERR_VALIDATE] : RANK or DENSE_RANK functions require ORDER BY clause in window specification ')
+select a, dense_rank() over () from t	ERROR (4518, 'ERR-CODE: [PXC-4518][ERR_VALIDATE] : RANK or DENSE_RANK functions require ORDER BY clause in window specification ')
+select a, percent_rank() over () from t	ERROR (4518, 'ERR-CODE: [PXC-4518][ERR_VALIDATE] : RANK or DENSE_RANK functions require ORDER BY clause in window specification ')
+select a, cume_dist() over () from t	ERROR (4700, 'ERR-CODE: [PXC-4700][ERR_SERVER] server error by null ')
+select a, lag(a) over () from t	1 NULL;2 1;NULL 2;7 NULL
+select a, lead(a) over () from t	1 2;2 NULL;NULL 7;7 NULL
+select a, sum(a) over (order by a, b range between unbounded preceding and current row) from t	ERROR (4518, 'ERR-CODE: [PXC-4518][ERR_VALIDATE] : RANGE clause cannot be used with compound ORDER BY clause ')
+select a, sum(a) over (order by a, b range between 1 preceding and current row) from t	ERROR (4518, 'ERR-CODE: [PXC-4518][ERR_VALIDATE] : RANGE clause cannot be used with compound ORDER BY clause ')
+select a, sum(a) over (order by a range between 1 preceding and 1 following) from t	NULL NULL;1 3;2 3;7 7
+select a, sum(a) over (order by a rows between 1 following and current row) from t	ERROR (4500, 'ERR-CODE: [PXC-4500][ERR_PARSER] ERR-CODE: [PXC-4500][ERR_PARSER] Frame is invalid!  ')
+select a, ntile(2) over (order by a) from t	NULL 1;1 1;2 2;7 2
+select a, nth_value(a, 2) over (order by a) from t	NULL NULL;1 1;2 1;7 1
+select a, first_value(a) over (order by a), last_value(a) over (order by a) from t	NULL NULL NULL;1 NULL 1;2 NULL 2;7 NULL 7
+select a, avg(c) over (), sum(c/3) over () from t order by a	ERROR (4501, 'ERR-CODE: [PXC-4501][ERR_OPTIMIZER] optimize error by java.lang.IllegalArgumentException ')
+select a, sum(a) over (partition by b order by a) from t order by a	NULL NULL;1 1;2 2;7 7
+select a, count(*) over (order by a rows between unbounded preceding and unbounded following) from t	NULL 4;1 4;2 4;7 4
+select a, percent_rank() over (order by a), cume_dist() over (order by a) from t order by a	NULL 0 0.25;1 0.3333333333333333 0.5;2 0.6666666666666666 0.75;7 1 1
+select (1,2) in (select a, a+1 from t)	1
+select a from t where a > any (select a from t where a < 3)	2;7
+select distinct b from t order by a	b;a;NULL
+select sum(a), b from t	10 a
+select 1.2345678/3, 1.25/3, 100000000000/3	0.411522600000000000 0.416666666 33333333333.333333333
+select 1 union select 1 intersect select 2	
+(select 1) union (select 1 intersect select 2)	1
+select 1 intersect select 1 union select 2	1;2
+select 2 except select 1 union select 1	2;1
+select * from t x natural join t y	ERROR (4500, 'ERR-CODE: [PXC-4500][ERR_PARSER] Not support and check the manual that corresponds to your CoronaDB server version ')
+select * from (select 1 a) x left join (select 2 a) y using (a)	1 NULL
+select a, b from t group by a, b with rollup	1 a;2 A ;NULL b;7 NULL;1 NULL;2 NULL;NULL NULL;7 NULL;NULL NULL
+select a, grouping(a) from t group by a with rollup	1 0;2 0;NULL 0;7 0;NULL 1
+select a, count(*) from t group by a with cube	1 1;2 1;NULL 1;7 1;NULL 4
+select json_arrayagg(a), json_objectagg(b, a) from t	ERROR (3158, "ERR-CODE: [PXC-4614][ERR_EXECUTE_ON_MYSQL] Error occurs when execute on GROUP 'P_SINGLE_GROUP' ATOM 'dskey_p_single_group#polardbx_dn_0#127.0.0.1-4886#p_single': JSON documents may not contain NULL member names. ")
+select group_concat(distinct b order by b separator '|') from t	a|b
+select std(a), stddev_pop(a), stddev_samp(a), var_pop(a), var_samp(a) from t	2.6246692913372702 2.6246692913372702 3.2145502536643185 6.888888888888889 10.333333333333334
+select any_value(a) from t	ERROR (4526, 'ERR-CODE: [PXC-4526][ERR_FUNCTION_NOT_FOUND] No match found for function signature any_value(<NUMERIC>) ')
+select a, b from t group by b	1 a;NULL b;7 NULL
+select distinct b from t	a;b;NULL
+select b from t order by b	NULL;a;A ;b
+select b = 'a', b like 'a' from t order by a	0 0;1 1;1 0;NULL NULL
+select a from t order by a nulls last	NULL;1;2;7
+select count(*) filter (where a > 1) from t	4
+select sum(a) from t group by grouping sets ((b), ())	3;NULL;7;10
+select avg(a), avg(c), sum(c), sum(d), avg(d) from t	3.3333 0.166667 0.50 4.0 1.3333333333333333
+select b || 'x' from t order by a	0;0;0;NULL
+select d / 0, a / 0, a div 0, a % 0 from t where a = 1	NULL NULL NULL NULL
