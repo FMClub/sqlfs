@@ -882,6 +882,14 @@ Definition my_ddiv (incr : nat) (a b : Qc * nat * nat) : value :=
     let f := roundup9 (r1 + r2 + inc) in
     VDec (dec_trunc (Qcdiv q1 q2) f) f (Nat.min (s1 + incr) my_max_scale).
 
+(** A decimal rounded to its scale ([s]) when it holds more digits ([f]): [my_decimal_round] in
+    [Item_func_numhybrid::val_decimal] of MySQL 9.3 and later ([my_rd] of MySQL.v). *)
+Definition my_dec_to_scale (v : value) : value :=
+  match v with
+  | Value_D (Some (q, f, s)) => if Nat.ltb s f then VDec (dec_round q s) s s else v
+  | _ => v
+  end.
+
 (** A result of the double arithmetic: the exact result rounded to binary64; an overflow is an error
     ([DOUBLE value is out of range], [ER_DATA_OUT_OF_RANGE]). *)
 Definition my_double (v : value) : value :=

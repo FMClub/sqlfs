@@ -356,3 +356,22 @@ The same file records that 030 of group 3 was met again by a relation proved ove
 refusal: error 1054 for a qualified grouping column named in `HAVING` when another grouping column has the same
 column name (section 6), which costs tests, not results. Options for the first and the last item of group 4, which
 are wrong results: replay them as the cases of group 3 would be.
+
+## I13 — The record of MySQL 8.4 against MySQL 8.4.13, found while adding MySQL 9.4 — OPEN
+
+The runs of `tools/spec/mysql94/` (2026-12-18) compared 8.4.13 with 9.4.0, and so showed two points where the record
+`MySQL` (8.4) differs from 8.4.13 itself; `MySQL94` agrees with 9.4.0 on both (`src/testing/Test_MySQL94.v`).
+- `GROUP BY ... WITH ROLLUP` over no row: 8.4.13 (and 9.0) return no row; the model gives the grand total row for every
+  dialect, as 9.1 and later do (`AggregateIterator::Read` of `mysql-9.1.0`, "according to SQL standard"). Options: a
+  flag of the record for 8.4, or keep the standard result and list 8.4's as a defect fixed in 9.1.
+- `MOD` of decimals: `MOD(1, 1/3)` is `0.0000` on 8.4.13 (the remainder `0.000000001` displayed with the scale 4 of
+  its operands); the record gives `0.000000001`. In 9.4 the operand is rounded first and the result is `0.0001`, which
+  the record `MySQL_9_4` gives.
+
+Two more, common to 8.4.13 and 9.4.0 and to both records, found by replaying the recorded probes through the harness
+(`tools/spec/mysql94/to_result.py`, `tools/spec/suite_run.sh`):
+- `ROUND(x, d)` of a decimal with `d` larger than the scale of `x`: `ROUND(2/3, 8)` is displayed `0.6667` (the scale
+  of the result is the smaller of the two, `Item_func_round::resolve_type`); the records give `0.66670000` (9.4) and
+  `0.66666667` (8.4).
+- `CAST(AVG(x) AS DOUBLE)`: `0.3333333333333333` on both servers (`Item_sum_avg::val_real` divides in doubles); the
+  records convert the decimal value, `0.333333333`.

@@ -49,7 +49,7 @@ Definition ob_my_supports (f : feature) : bool :=
 (** The default session: [utf8mb4_general_ci] (PAD SPACE, case insensitive), [sql_mode] without
     [ONLY_FULL_GROUP_BY] nor [PIPES_AS_CONCAT], [group_concat_max_len] = 1024
     ([src/share/system_variable/ob_system_variable_init.json]). *)
-Definition ob_my_default_session : my_session := mk_my_session true Coll_General_CI 4 false false 1024%N Eng_MySQL.
+Definition ob_my_default_session : my_session := mk_my_session true Coll_General_CI 4 false false 1024%N Eng_MySQL false.
 
 Definition OceanBaseMySQL : vsem := mysql_vs ob_my_default_session "OceanBase (MySQL mode)" ob_my_supports.
 

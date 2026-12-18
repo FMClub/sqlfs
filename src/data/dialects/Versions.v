@@ -112,6 +112,10 @@ Qed.
 Definition MySQL57 := at_version MySQL Fam_MySQL [5; 7].
 Definition MySQL80 := at_version MySQL Fam_MySQL [8; 0; 30].
 Definition MySQL84 := at_version MySQL Fam_MySQL [8; 4].
+(** MySQL 9.4.0: the record [MySQL_9_4] (MySQL.v), which differs from [MySQL] by the rounding of the decimal results
+    of arithmetic (from 9.3); no construct of [feature] was added or removed in 9.0-9.4 (the grammar of [SELECT] of
+    [sql/sql_yacc.yy] at [mysql-8.4.13] and [mysql-9.4.0], and the probes of [tools/spec/mysql94/]) *)
+Definition MySQL94 := at_version MySQL_9_4 Fam_MySQL [9; 4].
 Definition PostgreSQL12 := at_version PostgreSQL Fam_PostgreSQL [12].
 Definition PostgreSQL17 := at_version PostgreSQL Fam_PostgreSQL [17].
 Definition SQLite3_24 := at_version SQLite Fam_SQLite [3; 24].

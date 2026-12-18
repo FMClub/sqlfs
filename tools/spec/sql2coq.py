@@ -1427,6 +1427,7 @@ _MY_MODES = frozenset(['ONLY_FULL_GROUP_BY', 'STRICT_TRANS_TABLES', 'NO_ZERO_IN_
                        'ERROR_FOR_DIVISION_BY_ZERO', 'NO_ENGINE_SUBSTITUTION'])
 SESSION_DIALECTS = {
     'MySQL': ('my_default_session', 'MySQL', 'my_supports', _MY_MODES),
+    'MySQL94': ('my94_default_session', 'MySQL 9.4', 'my_supports', _MY_MODES),
     'Percona': ('my_default_session', 'Percona Server for MySQL', 'my_supports', _MY_MODES),
     'PolarDB': ('my_default_session', 'PolarDB for MySQL', 'polar_supports', _MY_MODES),
     'TiDB': ('tidb_default_session', 'TiDB', 'tidb_supports', _MY_MODES | {'NO_AUTO_CREATE_USER'}),
@@ -3691,7 +3692,7 @@ def process(path, out, stats):
 
 HEADER = """Require Import List String ZArith NArith.
 Require Import FiniteSet Values TuplesImpl GenericInstance SqlSyntax SqlFull SqlFullSyntax Dialects
-        PostgreSQL MySQL SQLite OceanBase MariaDB TiDB Percona PolarDB SpecRunner.
+        PostgreSQL MySQL SQLite OceanBase MariaDB TiDB Percona PolarDB Versions SpecRunner.
 Import ListNotations.
 Open Scope string_scope.
 """
@@ -3726,7 +3727,7 @@ def main():
     DIALECT = dialect
     ENGINE = {'PostgreSQL': 'postgresql', 'SQLite': 'sqlite', 'OceanBaseOracle': 'oracle'}.get(dialect, 'mysql')
     global SERVER_VERSION
-    SERVER_VERSION = {'MariaDB': 110400, 'TiDB': 80011, 'OceanBaseMySQL': 50725, 'PolarDB': 80018}.get(dialect, 80400)
+    SERVER_VERSION = {'MariaDB': 110400, 'TiDB': 80011, 'OceanBaseMySQL': 50725, 'PolarDB': 80018, 'MySQL94': 90400}.get(dialect, 80400)
     stats = {'selects': 0, 'translated': 0, 'no_result': 0, 'skipped_files': 0, 'skip': {}}
     # two result files of the same name in different directories (TiDB: executor/integration.result,
     # planner/core/integration.result) would write the same Spec file: they are named after their directory too

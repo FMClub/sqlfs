@@ -5,6 +5,7 @@ For each engine, the names of the functions which its SQL layer registers are re
 
   PostgreSQL  src/include/catalog/pg_proc.dat
   MySQL       sql/item_create.cc (native functions) and sql/sql_yacc.yy (functions of the grammar)
+  MySQL94     the same files, at the tag mysql-9.4.0 (the record MySQL94 of Versions.v)
   MariaDB     sql/item_create.cc and sql/sql_yacc.yy
   TiDB        pkg/parser/ast/functions.go
   OceanBase   src/sql/engine/expr/ob_expr_operator_factory.cpp (REG_OP: MySQL mode, REG_OP_ORCL: Oracle mode)
@@ -109,7 +110,7 @@ def sqlite_names(path):
 def extract(engine, src):
     if engine == 'PostgreSQL':
         return sorted({e['name'] for e in pg_entries(src)})
-    if engine in ('MySQL', 'MariaDB'):
+    if engine in ('MySQL', 'MySQL94', 'MariaDB'):
         return sorted(item_create(Path(src) / 'sql/item_create.cc') | yacc_functions(Path(src) / 'sql/sql_yacc.yy'))
     if engine == 'TiDB':
         return sorted(tidb_names(src))
@@ -130,14 +131,14 @@ if __name__ == '__main__' and len(sys.argv) >= 4 and sys.argv[1] == 'extract':
 # ---------------------------------------------------------------------------------------------------
 # the names which the model has: computed by Coq
 
-VSEM = {'PostgreSQL': 'PostgreSQL', 'MySQL': 'MySQL', 'MariaDB': 'MariaDB', 'TiDB': 'TiDB',
+VSEM = {'PostgreSQL': 'PostgreSQL', 'MySQL': 'MySQL', 'MySQL94': 'MySQL94', 'MariaDB': 'MariaDB', 'TiDB': 'TiDB',
         'OceanBaseMySQL': 'OceanBaseMySQL', 'OceanBaseOracle': 'OceanBaseOracle', 'SQLite': 'SQLite'}
 
 
 def coq_file(engine, names):
     lits = ';\n  '.join('"%s"' % n for n in names)
     return '''Require Import List String.
-Require Import SqlFull Values Dialects PostgreSQL MySQL SQLite OceanBase MariaDB TiDB.
+Require Import SqlFull Values Dialects PostgreSQL MySQL SQLite OceanBase MariaDB TiDB Versions.
 Import ListNotations.
 Open Scope string_scope.
 Definition some {A} (o : option A) := match o with Some _ => true | None => false end.
@@ -366,6 +367,7 @@ MY_FAMILY += [
      r'localtimestamp|current_timestamp|date_add|date_sub)$', 'planned', 'date and time function not modelled yet'),
 ]
 REASONS['MySQL'] = MY_FAMILY
+REASONS['MySQL94'] = MY_FAMILY
 REASONS['MariaDB'] = MY_FAMILY
 REASONS['TiDB'] = MY_FAMILY + [(r'^(mask_)', 'planned', 'data masking function of TiDB'),
                                (r'^(approx_count_distinct|approx_percentile)$', 'excluded',
