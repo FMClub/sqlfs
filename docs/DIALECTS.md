@@ -47,9 +47,9 @@ section). `planned` means that it is not modelled yet.
 | `NULLS FIRST/LAST` in `ORDER BY` | yes | no | yes (3.30) | no (grammar: only in the `ORDER BY` of `ARRAY_AGG`) | yes (doc example) | done |
 | Collation of strings | byte-wise | `utf8mb4_0900_ai_ci`: case insensitive, no padding | `BINARY` | `utf8mb4_general_ci` (collation 45): case insensitive, `PAD SPACE` | byte-wise | done (`canon`, `coll_key`) |
 | `'a' = 'a '` | false | false | false | true (`'a' LIKE 'a '` is false) | false | done |
-| `FULL JOIN` | yes | no | yes (3.39) | yes (grammar) | yes (doc) | done | no (error 4500) |
+| `FULL JOIN` | yes | no | yes (3.39) | yes (grammar) | yes (doc) | done |
 | `RIGHT JOIN` | yes | yes | yes (3.39) | yes | yes | done |
-| `LATERAL` | yes | yes (8.0.14) | no | yes (grammar; doc V4.4.2: since 4.2.2; run on 4.4.2.1) | yes (doc, since 4.3.1) | done | no (error 4501) |
+| `LATERAL` | yes | yes (8.0.14) | no | yes (grammar; doc V4.4.2: since 4.2.2; run on 4.4.2.1) | yes (doc, since 4.3.1) | done |
 | `INTERSECT`/`EXCEPT` (`MINUS`) | yes | yes (8.0.31) | yes | yes (grammar: `INTERSECT`, `EXCEPT`, `MINUS`) | yes (`UNION [ALL]`, `INTERSECT`, `MINUS`; doc) | done |
 | `INTERSECT ALL`/`EXCEPT ALL` | yes | yes (8.0.31) | no | no (syntax error 1064, test suite) | no (doc) | done |
 | Window functions | yes | yes | yes (3.25) | yes | yes | done |
@@ -207,9 +207,9 @@ development environment); nothing here rests on it.
 
 | Aspect | 8.4.13 | 9.4.0 | Model | From |
 |---|---|---|---|---|
-| Default session (`sql_mode`, `collation_server`, `div_precision_increment`, `group_concat_max_len`, `optimizer_switch`) | | the same as 8.4 | `my94_default_session` = 8.4's | `SHOW GLOBAL VARIABLES` on both servers |
+| Default session (`sql_mode`, `collation_server`, `div_precision_increment`, `group_concat_max_len`, `optimizer_switch`) | | the same as 8.4 | `my_default_session`, the session of 8.4 | `SHOW GLOBAL VARIABLES` on both servers |
 | Constructs of `SELECT` (`feature`) | | the same as 8.4 | `vs_supports MySQL94 = vs_supports MySQL84` (`Test_MySQL94.same_features`) | `sql/sql_yacc.yy` diff, probes |
-| A decimal result of `+ - * /`, unary `-`, `ABS`, `MOD` used in another operation, a comparison, a `CAST`, a double, an aggregate | keeps the digits of the long division (`1/3*3` is `1.0000`, `CAST(1/7 AS DOUBLE)` is `0.142857142`, `1/7 = 0.1429` is 0) | rounded to its scale first (`0.9999`, `0.1429`, 1) | `ms_round_dec`, `my_rd` (MySQL.v), `my_dec_to_scale` (ValueKit.v) | `Item_func_numhybrid::val_decimal` / `val_real`, `sql/item_func.cc` at `mysql-9.4.0` lines 1735-1745, 1817-1827; first in 9.3.0; 1,200 differing generated queries |
+| A decimal result of `+ - * /`, unary `-`, `ABS`, `MOD` used in another operation, a comparison, a `CAST`, a double, an aggregate | keeps the digits of the long division (`1/3*3` is `1.0000`, `CAST(1/7 AS DOUBLE)` is `0.142857142`, `1/7 = 0.1429` is 0) | rounded to its scale first (`0.9999`, `0.1429`, 1) | `my_round_dec_vs` (MySQL.v), `my_dec_to_scale` (ValueKit.v) | `Item_func_numhybrid::val_decimal` / `val_real`, `sql/item_func.cc` at `mysql-9.4.0` lines 1735-1745, 1817-1827; first in 9.3.0; 1,200 differing generated queries |
 | `AVG` | keeps its digits | keeps its digits | unchanged | probes (`AVG(y)*100000000`) |
 | `GROUP BY ... WITH ROLLUP` over no row | no row | the grand total row (`NULL, 0`) | the grand total row, for every dialect (`SqlFull.v`; `Test_Grouping.rollup_empty`) | `AggregateIterator::Read`, `sql/iterators/composite_iterators.cc` at `mysql-9.4.0` lines 270-279; first in 9.1.0; 342 differing generated queries |
 | `JSON_ARRAYAGG (x NULL ON NULL)` / `ABSENT ON NULL` | syntax error | accepted, the same as `JSON_ARRAYAGG (x)` / error 1235 (not supported) | `json_arrayagg` (the clause is not in the abstract syntax) | grammar, probes |

@@ -4,7 +4,7 @@
     [mysql:8.4.13] for the record [MySQL] of 8.4), recorded on 2026-12-18 by the probes of
     [tools/spec/mysql94/] ([results/]). The difference of value between 8.4 and 9.4 which the model has: from 9.3
     the decimal result of an arithmetic operator is rounded to its scale wherever it is used
-    ([my_rd], [Item_func_numhybrid::val_decimal] of [sql/item_func.cc] at [mysql-9.4.0]), where 8.4 keeps the
+    ([my_round_dec_vs], [Item_func_numhybrid::val_decimal] of [sql/item_func.cc] at [mysql-9.4.0]), where 8.4 keeps the
     digits of the long division until the value is displayed. *)
 Require Import List String ZArith NArith.
 
