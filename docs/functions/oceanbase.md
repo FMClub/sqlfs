@@ -1,0 +1,47 @@
+# Functions of the MySQL mode of OceanBase
+
+The record `OceanBaseMySQL` (`src/data/dialects/OceanBase.v`) is the record of MySQL with the default session of
+OceanBase (`utf8mb4_general_ci`, `sql_mode` without `ONLY_FULL_GROUP_BY`, time zone `+08:00`), whose table of
+functions `ob_my_funs` adds the functions which OceanBase has and MySQL does not, and corrects those where OceanBase
+differs. Each row was checked on OceanBase CE 4.4.2.1 (Docker image `oceanbase/oceanbase-ce:4.4.2.1-101000022026050611`,
+tag `v4.4.2_CE_BP1`, build `8cf64ed5`) on 2026-12-19: the queries are in `tools/spec/oceanbase/values.test`, the
+answers of the server in `tools/spec/oceanbase/4.4.2.1/values.result`, and `src/testing/Test_OceanBase442.v` checks
+that the model gives every one of them. The sources are the files `src/sql/engine/expr/ob_expr_*.cpp` of the tag;
+the pages are those of the MySQL-mode functions of the 4.4.2 documentation.
+
+| Function | Semantics | Source |
+|---|---|---|
+| `nvl` | `IFNULL` | `ob_expr_nvl.cpp`; page `nvl` |
+| `lnnvl` | 1 when the condition is false or unknown, 0 when it is true | `ob_expr_lnnvl.cpp` |
+| `ora_decode` | Oracle's `DECODE`: the first result whose search value equals the expression (two NULLs are equal); the comparison is that of the type of the first search value; numeric results take the largest scale | `ob_expr_oracle_decode.cpp` |
+| `ora_trunc` | Oracle's `TRUNC`: a datetime truncated to the unit of the format (`DD` by default, `MM`, `YYYY`, `Q`, `DAY`, `HH`, `MI`); a number truncated to the integer part of the digits, without trailing zeros | `ob_expr_oracle_trunc.cpp` |
+| `pad` | `PAD (s, p, n)`: `s` padded on the right with `p` to `n` characters when shorter; an empty `p` gives NULL | `ob_expr_pad.cpp` |
+| `split_part` | the parts `start` to `end` of a string cut at a delimiter (compared under the collation), from the end when both are negative | `ob_expr_split_part.cpp`; page `split_part` |
+| `int2ip` | the dotted text of an integer of `[0, 2^32)` | `ob_expr_int2ip.cpp`; page `int2ip` |
+| `ip2int` | the integer of a dotted address: three dots, at most 15 characters, `inet_aton` of glibc | `ob_expr_ip2int.cpp` |
+| `url_encode` | the bytes of the text but `A-Z a-z 0-9 - _ . ~` as `%XX` | `ob_expr_url_codec.cpp`; page `url_encode` |
+| `url_decode` | the decoding of `%XX`; an incomplete or invalid escape is an error | `ob_expr_url_codec.cpp`; page `url_decode` |
+| `get_format` | the format strings of `DATE`, `TIME`, `DATETIME`, `TIMESTAMP` for `USA`, `JIS`, `ISO`, `EUR`, `INTERNAL` | `ob_expr_date_format.cpp` (`ObExprGetFormat`) |
+| `timestampadd` | a string: the datetime plus `n` units; `MONTH` keeps the day in the month, `QUARTER` and `YEAR` let it run into the next month | `ob_expr_timestamp_add.cpp`; page `timestampadd` |
+| `to_seconds` | the seconds from the year 0 | `ob_expr_day_of_func.cpp` (`ObExprToSeconds`) |
+| `yearweek` | `calc_week` of MySQL with the year of the week, modes 0 to 7 | `ob_expr_week_of_func.cpp` (`ObExprYearWeek`) |
+| `time_to_usec` | the microseconds of the instant from the epoch (the session is at `+08:00`); a string which is not a datetime is the zero datetime; a number is an error | `ob_expr_time_to_usec.cpp`; page `time_to_usec` |
+| `usec_to_time` | the `TIMESTAMP(6)` of a number of microseconds from the epoch | `ob_expr_usec_to_time.cpp`; page `usec_to_time` |
+| `format_bytes` | `printf ("%4.2f %s")` of the double quotient by the largest unit of 1024 (`%4.2e` from 100000, `%4d bytes` below 1024) | `ob_expr_format_bytes.cpp` |
+| `format_pico_time` | the same with the units `ns` to `d` of picoseconds | `ob_expr_format_pico_time.cpp` |
+| `json_append` | `JSON_ARRAY_APPEND` | `ob_expr_json_append.cpp` |
+| `json_member_of` | `v MEMBER OF (a)`: `v` is an element of the JSON array `a`, or is `a` | `ob_expr_json_member_of.cpp` |
+
+Where OceanBase differs from MySQL:
+
+- `ROUND`, `TRUNCATE` (`ob_expr_func_round.cpp`, `ob_expr_truncate.cpp`): the digits give the scale of a decimal
+  result only when they are an integer literal; otherwise they are rounded (a decimal or a string half away from
+  zero, a double half to even) and the result keeps the scale of the argument (`ROUND (1.2345, 2.5)` is `1.2350`).
+  `ROUND` keeps at most the scale of the argument (`ROUND (1.2345, 10)` is `1.2345`). A double is rounded in doubles,
+  ties to even (`ROUND (2.5e0)` is 2). The model has values, not literals: an integer column is taken as a literal.
+- `UNIX_TIMESTAMP`, `FROM_UNIXTIME`, `UTC_TIMESTAMP`, `UTC_DATE`, `UTC_TIME`: the time zone of the session is
+  `+08:00` (`SELECT @@time_zone`).
+
+Not modelled: `to_pinyin` (the pinyin dictionary of the server), `bool`, `set_collation`, `cur_date`,
+`connect_by_root`, `set_to_str` (not callable in the MySQL mode); the rest is listed in
+`docs/closeouts/OceanBaseMySQL.md`.

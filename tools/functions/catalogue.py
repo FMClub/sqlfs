@@ -372,8 +372,16 @@ REASONS['MariaDB'] = MY_FAMILY
 REASONS['TiDB'] = MY_FAMILY + [(r'^(mask_)', 'planned', 'data masking function of TiDB'),
                                (r'^(approx_count_distinct|approx_percentile)$', 'excluded',
                                 'approximate aggregate: the result is any value within the error bound')]
-REASONS['OceanBaseMySQL'] = MY_FAMILY + [(r'^array|^map|^element_at|^cardinality$', 'planned',
-                                          'array and map types of OceanBase 4.3: not modelled yet')]
+REASONS['OceanBaseMySQL'] = [
+    (r'^(bool|set_collation|cur_date|connect_by_root|set_to_str)$', 'excluded',
+     'not callable in the MySQL mode: the 4.4.2.1 server answers a syntax error (bool) or FUNCTION does not exist '
+     '(an operator of the Oracle mode or of the executor)'),
+    (r'^to_pinyin$', 'excluded',
+     'needs the pinyin dictionary of the server (ob_expr_to_pinyin_tab.cpp, some 20,000 characters): the model has '
+     'no table of the Chinese characters'),
+    (r'^(array|map|element_at|cardinality$|string_to_array$)', 'planned',
+     'array and map types of OceanBase 4.3: not modelled yet'),
+] + MY_FAMILY
 REASONS['OceanBaseOracle'] = MY_FAMILY + [
     (r'^(acos|asin|atan|atan2|cos|cosh|exp|ln|log|sin|sinh|sqrt|tan|tanh|remainder|power)$', 'planned',
      'NUMBER function with up to 40 significant digits: the rounding of the number library of OceanBase is not '

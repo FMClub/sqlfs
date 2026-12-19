@@ -304,8 +304,10 @@ insensitive for ASCII); `reverse_unordered_selects` changes only unspecified ord
 ### OceanBase MySQL mode (4.8)
 
 Functions: `docs/closeouts/OceanBaseMySQL.md`, regenerated at the release of the ValScope paper, OceanBase CE 4.4.2.1
-(tag `v4.4.2_CE_BP1`, `8cf64ed`): 507 names registered by `REG_OP`; 65 not modelled yet, mostly the array and map
-functions of 4.3 (the master of November 2026 had 527 and 72). Constructs: as MySQL, with the differences of the table
+(tag `v4.4.2_CE_BP1`, `8cf64ed`): 507 names registered by `REG_OP`; 39 not modelled yet, the array and map
+functions of 4.3, `TO_CHAR` and four JSON functions (the master of November 2026 had 527 and 72). The functions of
+the MySQL mode which MySQL does not have, and those where OceanBase differs (`ROUND`, `TRUNCATE`, the time zone
+`+08:00` of the session), are in `ob_my_funs` of `OceanBase.v` and in `docs/functions/oceanbase.md`. Constructs: as MySQL, with the differences of the table
 "Where the dialects differ" (`PAD SPACE` collation, `MINUS`, `FULL JOIN`, `GROUPING SETS` in MySQL mode). Hints have no
 semantic effect. Conformance: 768/769 of the recorded results of the test suite (`docs/CONFORMANCE.md`). Functions of
 the Oracle mode: `docs/closeouts/OceanBaseOracle.md`.
@@ -326,11 +328,19 @@ in `tools/spec/oceanbase/` (`probe.py`; outputs in `tools/spec/oceanbase/4.4.2.1
 - 70 queries on values (`values.test`, answers in `values.result`: collation and padding, `||`, division and its
   scale, `DIV`, `MOD`, conversions of strings, three-valued logic, `GREATEST`, `SUBSTR`, `GROUP_CONCAT`, integer
   overflow, subqueries, `ROLLUP`, windows, `IGNORE NULLS`, `FROM LAST`): 55 are in the translated fragment, and
-  `Test_OceanBase442.v` checks them under `OceanBaseMySQL`. Three differ, each with its reason in the test: two are
+  `Test_OceanBase442.v` checks them under `OceanBaseMySQL`. Three differed, each with its reason in the test: two are
   the value kept for a group of strings equal under the collation (`'a'`, `'A'`, `'a '`), which depends on the order
-  of storage (I11 of `OPEN_ISSUES.md`; MySQL 8.4.13 behaves as OceanBase); one is `ROUND(x, d)` with `d` a string or a
+  of storage (I11 of `OPEN_ISSUES.md`; MySQL 8.4.13 behaves as OceanBase); one was `ROUND(x, d)` with `d` a string or a
   non-integer, where OceanBase rounds `d` and keeps the scale of `x` (`round(1.2345, '2')` is `1.2300`; MySQL 8.4.13,
-  MariaDB 12.0.2 and TiDB 8.5.3 give `1.23`): not modelled yet.
+  MariaDB 12.0.2 and TiDB 8.5.3 give `1.23`), modelled since 2026-12-19.
+- **The functions of the MySQL mode (2026-12-19).** 70 more queries on the same server (`values.test`) cover the 20
+  functions which the MySQL mode adds to MySQL (`NVL`, `LNNVL`, `ORA_DECODE`, `ORA_TRUNC`, `PAD`, `SPLIT_PART`,
+  `INT2IP`, `IP2INT`, `URL_ENCODE`, `URL_DECODE`, `GET_FORMAT`, `TIMESTAMPADD`, `TO_SECONDS`, `YEARWEEK`,
+  `TIME_TO_USEC`, `USEC_TO_TIME`, `FORMAT_BYTES`, `FORMAT_PICO_TIME`, `JSON_APPEND`, `MEMBER OF`), `ROUND` and
+  `TRUNCATE` with digits which are not an integer literal or of a double, and the time zone `+08:00` of a new
+  session (`UNIX_TIMESTAMP`, `FROM_UNIXTIME`, `UTC_TIMESTAMP`); the model gives every answer. Five registered names
+  are not callable in the MySQL mode (`bool`, `set_collation`, `cur_date`, `connect_by_root`, `set_to_str`: a syntax
+  error or `FUNCTION does not exist`) and are excluded, with `to_pinyin` (the pinyin dictionary of the server).
 - The run found one error of the MySQL family kernel, corrected in `MySQL.v` (`my_z_arg`): an integer argument given
   as a string is the integer it starts with, not its rounded value (`CAST('12.5' AS SIGNED)` and `repeat('x', '2.6')`
   give 12 and `'xx'`; the same on MySQL 8.4.13, MariaDB 12.0.2 and TiDB 8.5.3, run on the same day).
