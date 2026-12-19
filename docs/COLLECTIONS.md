@@ -64,7 +64,30 @@ user `root@test`, no password) and records `4.4.2.1/NAME.result`; `gen_cases.py 
 the cases where the model and the server differ are exactly those of `NAME.known` (statement, tab, reason). The
 translator does not read exponent literals (`1e0`): write `CAST('1e0' AS DOUBLE)`.
 
-The core: `collections-core.test` (22 queries); one difference, the floats (group 1).
+The core: `collections-core.test` (22 queries), no difference (the floats are written as the server writes them
+since group 1).
+
+### What group 1 added to the core
+
+- Element types: a boolean is an `INT` (`array(true)` is `ARRAY(INT)`); two different integer types give `BIGINT`, an
+  unsigned integer beyond it being clamped (`array(18446744073709551615, -1)` is `[9223372036854775807,-1]`).
+- The floats: a `FLOAT` is written with 6 significant digits at the top level (`vs_client` of `OceanBaseMySQL`), in
+  an array and in the text of an element (`ob_flt_text` of `ValueKit.v`, after `ob_gcvt` with `OB_GCVT_ARG_FLOAT`);
+  `CAST(x AS FLOAT)` is a binary32 float (`cast_float`, `sql2coq.py` emits it for OceanBase only).
+- The conversion of a string to an array (`ob_coll_of_text` of `ObCollections.v`): the relaxed JSON parser of the
+  server, then each item converted to the element type (`json_elem`); it gives `'[1,2]' = array(1,2)` (the string
+  takes the type of the array) and the values of an array column (`INSERT` of `'[1,2]'`).
+- `=` of arrays of arrays: their element types are joined level by level (`join_elem`), and `conv_elem` converts an
+  array to an array type of the same depth (`[[1]] = [[1.0]]` is 1, `[[1]] = [1]` an error).
+- Array columns in `sql2coq.py`: `INT[]`, `ARRAY(INT)`, `ARRAY<INT>`, `VARCHAR(10)[]`, `INT[][]` (with the type
+  which `DESC` writes); a string literal inserted into one becomes `ob_coll_of_text "ARRAY(INT)" "..."`.
+- A string element of an array has the binary collation (`element_at(['x'], 1) = 'X'` is 0).
+
+Not modelled: the length of the `VARCHAR` of the type of an array built from strings of known length
+(`array_append([1], 'a')` is an `ARRAY(VARCHAR(20))` on the server, `ARRAY(VARCHAR(262144))` in the model, which
+only `DESC` of a table created from it shows), and the element type of an array of a `TINYINT`, `SMALLINT` or `INT`
+column (the model keeps no width for the integers of the MySQL family: the elements are the same, the type is
+`BIGINT`).
 
 ## The groups
 
@@ -72,7 +95,7 @@ Each group owns its file, its script, its `.known` and its test, so the groups d
 
 | Group | File (table) | Script | Names of the catalogue |
 |---|---|---|---|
-| 1. Constructors, conversions and access | `ObCollBuild.v` (`ob_coll_build_funs`) | `collections-build.test` | `array`, `element_at`, `cardinality`, `array_length`, `array_to_string`, `string_to_array`, `array_range`, `array_append`, `array_prepend`, `array_concat`, `array_slice` |
+| 1. Constructors, conversions and access (done: 89 queries, no difference) | `ObCollBuild.v` (`ob_coll_build_funs`) | `collections-build.test` | `array`, `element_at`, `cardinality`, `array_length`, `array_to_string`, `string_to_array`, `array_range`, `array_append`, `array_prepend`, `array_concat`, `array_slice` (and `reverse` of an array, `CAST(x AS FLOAT)`) |
 | 2. Search, set, aggregate and arithmetic of arrays | `ObCollSet.v` (`ob_coll_set_funs`) | `collections-set.test` | `array_contains`, `array_contains_all`, `array_overlaps`, `array_position`, `array_distinct`, `array_remove`, `array_compact`, `array_sort`, `array_union`, `array_intersect`, `array_except`, `array_sum`, `array_avg`, `array_min`, `array_max`, `array_difference` |
 | 3. Maps | `ObCollMap.v` (`ob_coll_map_funs`) | `collections-map.test` | `map`, `map_keys`, `map_values` |
 | 4. Lambdas | `ObCollLambda.v` (`ob_coll_lambda_funs`) | `collections-lambda.test` | `array_map`, `array_filter`, `array_sortby`, `array_first` |

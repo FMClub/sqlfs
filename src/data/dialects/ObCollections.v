@@ -14,7 +14,8 @@
     puts before its own ([ObCollBuild.v], [ObCollSet.v], [ObCollMap.v], [ObCollLambda.v], [ObVector.v]).
     See [docs/COLLECTIONS.md] for the design, the probes and what each group models. *)
 Require Import List String Ascii ZArith Bool QArith Qcanon.
-Require Import Bool3 Values ValueKit.
+Require IEEE Temporal.
+Require Import Bool3 Values ValueKit Json.
 Import ListNotations.
 Import NullValues.
 Open Scope string_scope.
@@ -82,7 +83,9 @@ Definition varchar_elem : string := "VARCHAR(262144)".
 
 Definition elem_type_of (v : value) : option string :=
   match v with
-  | Value_Z _ | Value_bool _ => Some "BIGINT"
+  | Value_Z _ => Some "BIGINT"
+  (* a boolean is a [TINYINT(1)], whose element type is [INT]: [array(true)] is [ARRAY(INT)] *)
+  | Value_bool _ => Some "INT"
   | Value_I (Some (_, 1%nat)) => Some "BIGINT UNSIGNED"
   | Value_I _ => Some "BIGINT"
   | Value_D _ | Value_Q _ => Some "DOUBLE"
@@ -100,9 +103,30 @@ Definition elem_rank (t : string) : nat :=
   else if String.eqb t "BIGINT UNSIGNED" then 2
   else 1.
 
-(** the element type of two scalar element types: the string wins, then the double, the float, the unsigned
-    integer ([ObExprResultTypeUtil::get_deduce_element_type]) *)
-Definition join_scalar (a b : string) : string := if Nat.leb (elem_rank a) (elem_rank b) then b else a.
+(** the integer element types and their ranges *)
+Definition int_type_range (t : string) : option (Z * Z) :=
+  if String.eqb t "TINYINT" then Some ((-128)%Z, 127%Z)
+  else if String.eqb t "SMALLINT" then Some ((-32768)%Z, 32767%Z)
+  else if String.eqb t "MEDIUMINT" then Some ((-8388608)%Z, 8388607%Z)
+  else if String.eqb t "INT" then Some ((-2147483648)%Z, 2147483647%Z)
+  else if String.eqb t "BIGINT" then Some ((-9223372036854775808)%Z, 9223372036854775807%Z)
+  else if String.eqb t "TINYINT UNSIGNED" then Some (0%Z, 255%Z)
+  else if String.eqb t "SMALLINT UNSIGNED" then Some (0%Z, 65535%Z)
+  else if String.eqb t "MEDIUMINT UNSIGNED" then Some (0%Z, 16777215%Z)
+  else if String.eqb t "INT UNSIGNED" then Some (0%Z, 4294967295%Z)
+  else if String.eqb t "BIGINT UNSIGNED" then Some (0%Z, 18446744073709551615%Z)
+  else None.
+
+Definition is_int_type (t : string) : bool := match int_type_range t with Some _ => true | None => false end.
+Definition is_unsigned_type (t : string) : bool :=
+  match int_type_range t with Some (lo, _) => Z.eqb lo 0 | None => false end.
+
+(** the element type of two scalar element types: the string wins, then the double, the float; two
+    different integer types give [BIGINT] ([array(CAST(1 AS UNSIGNED), -1)] is [ARRAY(BIGINT)], [array(true,
+    1)] too) ([ObExprResultTypeUtil::get_deduce_element_type]) *)
+Definition join_scalar (a b : string) : string :=
+  if is_int_type a && is_int_type b then (if String.eqb a b then a else "BIGINT")
+  else if Nat.leb (elem_rank a) (elem_rank b) then b else a.
 
 (** the element type of the arguments of [ARRAY]: the NULLs do not count; [TINYINT UNSIGNED] when every
     argument is NULL (the default of [deduce_array_element_type]); [None] when the arguments mix collections
@@ -129,13 +153,19 @@ Definition elem_null (t : string) : value :=
   else if is_array_type t || is_map_type t || is_vector_type t then Value_A None
   else Value_Z None.
 
-(** the conversion of a value to an element type; [None] when it has no value of the type *)
-Definition conv_elem (t : string) (v : value) : option value :=
+(** the conversion of a value to an element type; [None] when it has no value of the type. An unsigned
+    integer beyond [BIGINT] is clamped ([array(18446744073709551615, -1)] is [[9223372036854775807,-1]]); a
+    float is written with its 6 digits ([ob_flt_text]); an array is converted element by element to an array
+    type of the same depth ([[[1]] = [[1.5]]] compares two [ARRAY(ARRAY(DOUBLE))]). *)
+Fixpoint conv_elem (t : string) (v : value) {struct v} : option value :=
   if is_null v then Some (elem_null t)
   else if String.prefix "VARCHAR" t then
     match v with
     | Value_A _ => None
-    | _ => match text_of v with Some s => Some (Value_string (Some s)) | None => None end
+    | _ => match ob_flt_text v with
+           | Some s => Some (Value_string (Some s))
+           | None => match text_of v with Some s => Some (Value_string (Some s)) | None => None end
+           end
     end
   else if String.eqb t "DOUBLE" || String.eqb t "FLOAT" then
     match v with
@@ -148,7 +178,25 @@ Definition conv_elem (t : string) (v : value) : option value :=
     end
   else if is_array_type t || is_map_type t || is_vector_type t then
     match v with
-    | Value_A (Some (u, _)) => if String.eqb t u then Some v else None
+    | Value_A (Some (u, l)) =>
+      if String.eqb t u then Some v
+      else if is_array_type t && is_array_type u then
+        match coll_elem_type t with
+        | Some e =>
+          match (fix go (l : list value) : option (list value) :=
+                   match l with
+                   | nil => Some nil
+                   | x :: r => match conv_elem e x, go r with
+                               | Some y, Some ys => Some (y :: ys)
+                               | _, _ => None
+                               end
+                   end) l with
+          | Some es => Some (Value_A (Some (t, es)))
+          | None => None
+          end
+        | None => None
+        end
+      else None
     | _ => None
     end
   else if String.eqb t "BIGINT UNSIGNED" then
@@ -158,7 +206,8 @@ Definition conv_elem (t : string) (v : value) : option value :=
     end
   else
     match v with
-    | Value_Z (Some z) | Value_I (Some (z, _)) => Some (Value_Z (Some z))
+    | Value_Z (Some z) => Some (Value_Z (Some z))
+    | Value_I (Some (z, _)) => Some (Value_Z (Some (Z.min z 9223372036854775807)))
     | Value_bool (Some b) => Some (Value_Z (Some (if b then 1 else 0)%Z))
     | _ => None
     end.
@@ -188,6 +237,178 @@ Definition ob_array (l : list value) : value :=
     then err_elem_type else err_invalid_type
   end.
 
+(** ** The conversion of a text to a collection
+
+    A string is converted to a collection type ([ObArrayCastUtils::string_cast], [ob_array_cast.cpp]) by the
+    relaxed JSON parser of OceanBase ([JSN_RELAXED_FLAG]: a comma may end an array, [NULL] is in any case;
+    anything else is "Invalid JSON text"); the text must be an array, whose items are converted to the element
+    type ([add_json_node_to_array]): a number to an integer type is rounded to even and must be in its range
+    (a [BIGINT] takes an unsigned integer modulo [2^64], a [BIGINT UNSIGNED] a negative one), a string to a
+    number must be a number ("Data truncated"), a number to a string is its text (a decimal as a double:
+    [1e2] is ["100.0"]), [true] is [1] or ["true"]; a [VARCHAR(n)] holds at most [n] characters ("Data too
+    long"); an array of arrays is not empty. [Value_Err] for a text which does not convert. *)
+Definition kw_at (k s : string) : bool := String.prefix k (string_map lower_ascii (substring 0 (String.length k) s)).
+
+Fixpoint rjson_value (fuel : nat) (s : string) : option (json * string) :=
+  match fuel with
+  | O => None
+  | S f =>
+    let s := skip_ws s in
+    if kw_at "null" s then Some (JNull, substring 4 (String.length s - 4) s)
+    else if kw_at "true" s then Some (JBool true, substring 4 (String.length s - 4) s)
+    else if kw_at "false" s then Some (JBool false, substring 5 (String.length s - 5) s)
+    else match s with
+         | String c r =>
+           if Ascii.eqb c """" then
+             match take_str (String.length r) r with Some (a, b) => Some (JStr a, b) | None => None end
+           else if Ascii.eqb c "[" then
+             (fix items (g : nat) (t : string) (acc : list json) : option (json * string) :=
+                match g with
+                | O => None
+                | S g =>
+                  match skip_ws t with
+                  | String "]" t => Some (JArr (rev acc), t)
+                  | _ =>
+                    match rjson_value f t with
+                    | Some (v, t) =>
+                      match skip_ws t with
+                      | String "," t => items g t (v :: acc)
+                      | String "]" t => Some (JArr (rev (v :: acc)), t)
+                      | _ => None
+                      end
+                    | None => None
+                    end
+                  end
+                end) f r nil
+           else let (t, rest) := take_num s in if valid_number t then Some (JNum t, rest) else None
+         | EmptyString => None
+         end
+  end.
+
+Definition rjson_parse (s : string) : option json :=
+  match rjson_value (S (String.length s)) s with
+  | Some (v, rest) => match skip_ws rest with EmptyString => Some v | _ => None end
+  | None => None
+  end.
+
+Definition is_int_text (t : string) : bool :=
+  negb (existsb (fun c => Ascii.eqb c "."%char || Ascii.eqb c "e"%char || Ascii.eqb c "E"%char) (list_ascii_of_string t)).
+
+(** [n] rounded to an integer, ties to even *)
+Definition qc_rint (q : Qc) : Z :=
+  if Z.ltb (Qnum q) 0 then Z.opp (IEEE.round_half_even (Z.opp (Qnum q)) (Zpos (Qden q)))
+  else IEEE.round_half_even (Qnum q) (Zpos (Qden q)).
+
+Definition num_q (n : num) : Qc := match n with Num_Z z => Qc_of_Z z | Num_Q q => q end.
+
+(** the text of a double of the JSON parser: an integer is written with [.0] *)
+Definition json_double_text (q : Qc) : string :=
+  if Z.eqb (Zpos (Qden q)) 1 && Z.ltb (Z.abs (Qnum q)) (10 ^ 15) then string_of_Z (Qnum q) ++ ".0"
+  else match text_of (to_float false q) with Some x => x | None => "" end.
+
+(** the integer of a JSON item for an integer type [t] *)
+Definition json_int (t : string) (j : json) : option Z :=
+  match int_type_range t with
+  | Some (lo, hi) =>
+    let in_range z := if Z.leb lo z && Z.leb z hi then Some z else None in
+    match j with
+    | JBool b => Some (if b then 1 else 0)%Z
+    | JNum x =>
+      let (n, ok) := parse_number x in
+      if negb ok then None
+      else if is_int_text x then
+        let z := match n with Num_Z z => z | Num_Q q => Qc_round q end in
+        if String.eqb t "BIGINT" then
+          (if Z.leb z 18446744073709551615 && Z.leb (-9223372036854775808) z then Some (s64 z) else None)
+        else if String.eqb t "BIGINT UNSIGNED" then
+          (if Z.leb z 18446744073709551615 && Z.leb (-9223372036854775808) z then Some (u64 z) else None)
+        else in_range z
+      else in_range (qc_rint (num_q n))
+    | JStr x =>
+      let (n, ok) := parse_number x in
+      match n with
+      | Num_Z z => if ok && is_int_text x && negb (String.eqb (string_rtrim x) "") && String.eqb (string_ltrim x) x
+                      && String.eqb (string_rtrim x) x
+                   then in_range z else None
+      | Num_Q _ => None
+      end
+    | _ => None
+    end
+  | None => None
+  end.
+
+(** a JSON item as an element of type [t] *)
+Fixpoint json_elem (t : string) (j : json) {struct j} : option value :=
+  match j with
+  | JNull => Some (elem_null t)
+  | JArr l =>
+    if is_array_type t then
+      match coll_elem_type t with
+      | Some e =>
+        match (fix go (l : list json) : option (list value) :=
+                 match l with
+                 | nil => Some nil
+                 | x :: r => match json_elem e x, go r with Some y, Some ys => Some (y :: ys) | _, _ => None end
+                 end) l with
+        | Some es => Some (Value_A (Some (t, es)))
+        | None => None
+        end
+      | None => None
+      end
+    else None
+  | _ =>
+    if is_array_type t || is_map_type t || is_vector_type t then None
+    else if String.prefix "VARCHAR" t then
+      let txt := match j with
+                 | JStr x => Some x
+                 | JBool b => Some (if b then "true" else "false")
+                 | JNum x => let (n, ok) := parse_number x in
+                             if negb ok then None
+                             else if is_int_text x then Some (string_of_Z (match n with Num_Z z => z | Num_Q q => Qc_round q end))
+                             else Some (json_double_text (num_q n))
+                 | _ => None
+                 end in
+      match txt, paren_arg "VARCHAR(" t with
+      | Some x, Some w => match Temporal.digits_of w with
+                          | Some n => if Z.leb (Z.of_nat (List.length (utf8_chars x))) n then Some (Value_string (Some x))
+                                      else None
+                          | None => Some (Value_string (Some x))
+                          end
+      | Some x, None => Some (Value_string (Some x))
+      | None, _ => None
+      end
+    else if String.eqb t "DOUBLE" || String.eqb t "FLOAT" then
+      match j with
+      | JBool b => Some (to_float (String.eqb t "FLOAT") (Qc_of_Z (if b then 1 else 0)))
+      | JNum x | JStr x => let (n, ok) := parse_number x in
+                           if ok then Some (to_float (String.eqb t "FLOAT") (num_q n)) else None
+      | _ => None
+      end
+    else match json_int t j with
+         | Some z => Some (if String.eqb t "BIGINT UNSIGNED" then Value_I (Some (z, 1%nat)) else Value_Z (Some z))
+         | None => None
+         end
+  end.
+
+Definition err_json : value := Value_Err "Invalid JSON text.".
+
+(** the collection of type [t] which a text gives *)
+Definition ob_coll_of_text (t : string) (s : string) : value :=
+  match rjson_parse s with
+  | Some (JArr l) =>
+    match coll_elem_type t with
+    | Some e =>
+      if (is_array_type e && Nat.eqb (List.length l) 0)%bool then Value_Err "array type mismatch found between definition and data"
+      else match json_elem t (JArr l) with
+           | Some v => v
+           | None => Value_Err "Data truncated"
+           end
+    | None => Value_Err "Invalid argument"
+    end
+  | Some _ => Value_Err "Invalid argument"
+  | None => err_json
+  end.
+
 (** ** Comparison
 
     [a = b] for two collections ([ObExprEqual] on collections, [ObArrayUtil::compare]): the elements of both
@@ -195,7 +416,8 @@ Definition ob_array (l : list value) : value :=
     elements are equal; the strings are compared byte by byte ([array('a') = array('A')] is 0, so is
     [array('a') = array('a ')]); [NULL] when one side is NULL. [<], [<=], [>], [>=] and [<=>] on a
     collection are errors ("Invalid data type for the operation"), so is [IN] with more than one element
-    ([a IN (b)] is [a = b]). *)
+    ([a IN (b)] is [a = b]). Two arrays of arrays are compared at the type of their joined scalars
+    ([[[1]] = [[1.0]]] is 1, [[[1]] = [1]] is an error); a string is converted to the type of the array. *)
 Fixpoint coll_same (a b : list value) : bool :=
   match a, b with
   | nil, nil => true
@@ -206,20 +428,46 @@ Fixpoint coll_same (a b : list value) : bool :=
 
 Definition is_coll (v : value) : bool := match v with Value_A _ => true | _ => false end.
 
+(** the element type of the arrays of two element types: arrays of the same depth, their scalars joined
+    ([join_scalar]); [None] when the depths differ ("array type mismatch") *)
+Fixpoint join_elem (fuel : nat) (a b : string) : option string :=
+  match fuel with
+  | O => None
+  | S f =>
+    if String.eqb a b then Some a
+    else if is_array_type a && is_array_type b then
+      match coll_elem_type a, coll_elem_type b with
+      | Some ea, Some eb => match join_elem f ea eb with Some e => Some ("ARRAY(" ++ e ++ ")") | None => None end
+      | _, _ => None
+      end
+    else if (is_array_type a || is_array_type b || is_vector_type a || is_vector_type b || is_map_type a
+             || is_map_type b)%bool then None
+    else Some (join_scalar a b)
+  end.
+
 Definition coll_eq (a b : value) : option bool :=
   match a, b with
   | Value_A (Some (ta, la)), Value_A (Some (tb, lb)) =>
     if String.eqb ta tb then Some (coll_same la lb)
     else match coll_elem_type ta, coll_elem_type tb with
          | Some ea, Some eb =>
-           if (is_array_type ea || is_array_type eb || is_vector_type ea || is_vector_type eb)%bool then None
-           else let e := join_scalar ea eb in
-                match conv_all e la, conv_all e lb with
-                | Some xa, Some xb => Some (coll_same xa xb)
-                | _, _ => None
-                end
+           match join_elem 8 ea eb with
+           | Some e => match conv_all e la, conv_all e lb with
+                       | Some xa, Some xb => Some (coll_same xa xb)
+                       | _, _ => None
+                       end
+           | None => None
+           end
          | _, _ => None
          end
+  (* a string is converted to the type of the collection ([ob_coll_of_text]): ['[1,2]' = array(1,2)] is 1 *)
+  | Value_string (Some s), Value_A (Some (t, l)) | Value_A (Some (t, l)), Value_string (Some s) =>
+    if is_array_type t then
+      match ob_coll_of_text t s with
+      | Value_A (Some (_, l')) => Some (coll_same l' l)
+      | _ => None
+      end
+    else None
   | _, _ => None
   end.
 

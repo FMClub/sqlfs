@@ -50,3 +50,33 @@ Where OceanBase differs from MySQL:
 Not modelled: `to_pinyin` (the pinyin dictionary of the server), `bool`, `set_collation`, `cur_date`,
 `connect_by_root`, `set_to_str` (not callable in the MySQL mode); the rest is listed in
 `docs/closeouts/OceanBaseMySQL.md`.
+
+## Collections: constructors, conversions and access of arrays
+
+The functions of group 1 of `docs/COLLECTIONS.md`, in the table `ob_coll_build_funs` of
+`src/data/dialects/ObCollBuild.v`. The queries are in `tools/spec/oceanbase/collections-build.test`, the answers of
+the server (OceanBase CE 4.4.2.1, 2026-12-19) in `tools/spec/oceanbase/4.4.2.1/collections-build.result`, and
+`src/testing/Test_OB442_collections_build.v` checks that the model gives every one of them. An integer argument is
+read as a `BIGINT` (a decimal rounded, a string up to its first non-digit); an argument of the wrong kind (a scalar
+for an array, a number for a string) is an error.
+
+| Function | Semantics | Source |
+|---|---|---|
+| `array` | `ARRAY(e1, ..., en)` and `[e1, ..., en]`: the arguments converted to their joined element type (`ObCollections.v`); a boolean is an `INT`, two different integer types give `BIGINT` (an unsigned integer beyond it is clamped) | `ob_expr_array.cpp`, `ob_array_expr_utils.cpp` (`deduce_array_element_type`); page `array-constructor-functions` |
+| `element_at` | `element_at(a, i)`: the element `i` (from 1) of `a`, NULL out of the array | `ob_expr_element_at.cpp` |
+| `cardinality` | the number of scalar elements of an array, into its nested arrays (a NULL array counts for nothing) | `ob_expr_array_cardinality.cpp`, `ob_array_nested.h` (`cardinality`) |
+| `array_length` | the number of elements of an array | `ob_expr_array_length.cpp` |
+| `array_to_string` | `array_to_string(a, sep [, null])`: the scalar elements of `a` (into the nested arrays, a NULL array skipped) joined by `sep`, a NULL element written as `null` or left out | `ob_expr_array_to_string.cpp`; page `array-output-functions` |
+| `string_to_array` | `string_to_array(s, sep [, null])`: the pieces of `s` between the `sep`s (its characters when `sep` is NULL, `s` itself when `sep` is empty, none when `s` is empty), a piece equal to `null` being NULL; an `ARRAY(VARCHAR(262144))` | `ob_expr_string_to_array.cpp`; page `array-manipulation-functions` |
+| `array_range` | `array_range(end)`, `array_range(start, end [, step])`: the integers from `start` (0) to `end` excluded by `step` (1); a negative `end` alone or a zero `step` is "Invalid argument", more than 2000000 elements "Size overflow" | `ob_expr_array_range.cpp` |
+| `array_append` | `array_append(a, v)`: `v` after the elements of `a`, all converted to the element type of both (two integers `BIGINT`, a string `VARCHAR`, two floats `FLOAT`, other numbers `DOUBLE`; a decimal of at most 9 digits counts as a `FLOAT`); an array must be added to an array of arrays | `ob_expr_array_append.cpp`, `ob_array_expr_utils.cpp` (`deduce_array_type`), `ob_expr_result_type_util.cpp` (`get_array_calc_type`) |
+| `array_prepend` | `array_prepend(a, v)`: `v` before the elements of `a`, as `array_append` | `ob_expr_array_append.cpp` |
+| `array_concat` | `array_concat(a1, ..., an)`: the elements of the arrays, converted to their joined element type; NULL when one is NULL; arrays of different depths are an error | `ob_expr_array_concat.cpp` |
+| `array_slice` | `array_slice(a, offset [, length])`: `length` elements from `offset` (from the end when negative), or up to the `-length`th element from the end when `length` is negative | `ob_expr_array_slice.cpp` (`get_subarray`) |
+| `reverse` | the elements of an array in the reverse order; a string as in MySQL | `ob_expr_reverse.cpp` |
+| `cast_float` | `CAST(x AS FLOAT)`: the double of `x` rounded to a `FLOAT` (binary32), written with 6 significant digits (`CAST(16777217 AS FLOAT)` is `16777200`) | `ob_datum_cast.cpp`, `ob_dtoa.cc` (`ob_gcvt_strict`) |
+
+A `FLOAT` is written with 6 significant digits at the top level and in an array (`ob_flt_text` of `ValueKit.v`,
+`ob_gcvt` with `OB_GCVT_ARG_FLOAT`); a string is converted to an array by the relaxed JSON parser of the server
+(`ob_coll_of_text` of `ObCollections.v`): `'[1,2]' = array(1,2)` is 1, and a string inserted into an array column
+(`INT[]`, `ARRAY(INT)`, `ARRAY<INT>`, `VARCHAR(10)[]`) is converted so.
