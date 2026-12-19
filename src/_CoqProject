@@ -74,6 +74,12 @@ data/dialects/Dialects.v
 data/dialects/CollationData.v
 data/dialects/Collation.v
 data/dialects/ValueKit.v
+data/dialects/ObCollections.v
+data/dialects/ObCollBuild.v
+data/dialects/ObCollSet.v
+data/dialects/ObCollMap.v
+data/dialects/ObCollLambda.v
+data/dialects/ObVector.v
 data/proof_of_concept/Hash.v
 data/dialects/StringFuns.v
 data/dialects/PgNumFormat.v
@@ -167,6 +173,7 @@ testing/Test_CastAnyValue.v
 testing/Test_Fetch.v
 testing/Test_MariaDB.v
 testing/Test_OceanBase442.v
+testing/Test_OB442_collections_core.v
 testing/Test_PolarDBX.v
 testing/Test_MariaDB12.v
 testing/Test_Session.v

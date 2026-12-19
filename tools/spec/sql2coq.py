@@ -1198,6 +1198,16 @@ class P:
                 return ('row', items)
             self.need_op(')')
             return e
+        if DIALECT == 'OceanBaseMySQL' and self.op('['):
+            # [e1, ..., en]: an array of OceanBase (ObCollections.v), the function ARRAY
+            self.i += 1
+            items = []
+            if not self.op(']'):
+                items.append(self.expr())
+                while self.eat_op(','):
+                    items.append(self.expr())
+            self.need_op(']')
+            return ('call', 'array', items, False, False)
         if self.eat_kw('null'):
             return ('null',)
         if self.eat_kw('true'):
@@ -1953,7 +1963,9 @@ FUNS = {'date_add', 'date_sub', 'bin', 'oct', 'conv', 'crc32', 'inet_aton', 'ine
         'lnnvl', 'ora_decode', 'ora_trunc', 'pad', 'int2ip', 'ip2int', 'url_encode', 'url_decode', 'get_format',
         'timestampadd', 'to_seconds', 'yearweek', 'time_to_usec', 'usec_to_time', 'format_bytes', 'format_pico_time',
         'json_append', 'json_member_of', 'utc_timestamp', 'json_value', 'json_query',
-        'json_schema_valid', 'json_schema_validation_report'}
+        'json_schema_valid', 'json_schema_validation_report',
+        # the collections of OceanBase (ObCollections.v and the tables of its groups, docs/COLLECTIONS.md)
+        'array'}
 ALIAS = {'ucase': 'upper', 'lcase': 'lower', 'character_length': 'char_length'}
 
 

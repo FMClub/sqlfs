@@ -259,9 +259,46 @@ Definition string_of_dec (q : Qc) : string :=
 Definition lower_s (s : string) : string := match Collation.lower_utf8 s with Some t => t | None => string_map lower_ascii s end.
 Definition upper_s (s : string) : string := match Collation.upper_utf8 s with Some t => t | None => string_map upper_ascii s end.
 
+(** The text of a collection of OceanBase ([Value_A], [Values.v]), as [ObArrayFixedSize::print],
+    [ObArrayBinary::print], [ObArrayNested::print] and [ObMapType::print] write it ([ob_array_*.ipp],
+    [ob_map_type.cpp] of [deps/oblib/src/lib/udt], tag [v4.4.2_CE_BP1]): an array is [[e1,e2]], a map
+    [{k1:v1,k2:v2}], without spaces; a NULL element is [NULL]; a string element is between double quotes,
+    where only a double quote is escaped, by a backslash; a number is written as the dialect writes it alone
+    ([ob_gcvt] for the doubles and the floats, as at the top level).
+    Checked on OceanBase CE 4.4.2.1 (docs/COLLECTIONS.md). *)
+Definition coll_quote (s : string) : string :=
+  String "034"%char (string_of_list_ascii
+    (flat_map (fun c => if Ascii.eqb c "034"%char then "092"%char :: c :: nil else c :: nil)
+              (list_ascii_of_string s)) ++ String "034"%char EmptyString).
+
+Definition coll_is_map (t : string) : bool := String.prefix "MAP(" t.
+
+(** the text of an array from the texts of its elements, and of a map from the texts of its keys and of its
+    values *)
+Definition array_text_of (texts : list string) : string := "[" ++ String.concat "," texts ++ "]".
+
+Fixpoint map_entries_text (ks vs : list string) : list string :=
+  match ks, vs with
+  | k :: ks, v :: vs => (k ++ ":" ++ v) :: map_entries_text ks vs
+  | _, _ => nil
+  end.
+
+Definition map_text_of (ks vs : list string) : string := "{" ++ String.concat "," (map_entries_text ks vs) ++ "}".
+
 (** The text of a value, as the dialects which convert implicitly write it. *)
-Definition text_of (v : value) : option string :=
+Fixpoint text_of (v : value) : option string :=
   match v with
+  | Value_A (Some (t, l)) =>
+    let elems := map (fun e => match e with
+                               | Value_string (Some s) => coll_quote s
+                               | _ => match text_of e with Some x => x | None => "NULL" end
+                               end) in
+    if coll_is_map t then
+      match l with
+      | Value_A (Some (_, ks)) :: Value_A (Some (_, vs)) :: nil => Some (map_text_of (elems ks) (elems vs))
+      | _ => None
+      end
+    else Some (array_text_of (elems l))
   | Value_string s => s
   | Value_Z (Some z) => Some (string_of_Z z)
   | Value_I (Some (z, _)) => Some (string_of_Z z)

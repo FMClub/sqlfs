@@ -10,6 +10,7 @@ Require Import List String Ascii ZArith NArith QArith Qcanon.
 
 Require IEEE Qabs.
 Require Import Json Collation Bool3 OrderedSet SqlFull Temporal Values Dialects ValueKit MySQL Hash StringFuns Regex RegexFuns Aggregates TemporalFuns SystemFuns.
+Require Import ObCollections ObCollBuild ObCollSet ObCollMap ObCollLambda ObVector.
 
 Close Scope Q_scope.
 Close Scope Qc_scope.
@@ -1951,15 +1952,44 @@ Definition ob_my_funs (eq3 : value -> value -> bool3) (base : string -> option (
 
 (** the record of the MySQL mode: that of MySQL with the session of OceanBase ([ob_my_default_session]), whose
     table of functions is completed and corrected by [ob_my_funs]; every other field is that of [d] *)
+(** the functions on the collections ([ObCollections.v]), by group *)
+Definition ob_coll_funs (base : string -> option (list value -> value)) : list (string * (list value -> value)) :=
+  (ob_coll_build_funs base ++ ob_coll_set_funs base ++ ob_coll_map_funs base ++ ob_coll_lambda_funs base
+   ++ ob_vector_funs base)%list.
+
+(** [=], [<>] and [!=] on a collection ([coll_eq3]), and [IN] with one element; the other predicates are those of
+    [d] *)
+Definition ob_coll_pred (d : vsem) (p : string) : option (list value -> bool3) :=
+  let neg := negb (String.eqb p "=") in
+  if existsb (String.eqb p) ("=" :: "<>" :: "!=" :: nil) then
+    match vs_pred d p with
+    | Some f => Some (fun l => match l with
+                               | a :: b :: nil => if (is_coll a || is_coll b)%bool then coll_eq3 neg a b else f l
+                               | _ => f l
+                               end)
+    | None => None
+    end
+  else if existsb (String.eqb p) ("in" :: "not in" :: nil) then
+    match vs_pred d p with
+    | Some f => Some (fun l => match l with
+                               | a :: b :: nil => if (is_coll a || is_coll b)%bool then coll_eq3 (String.eqb p "not in") a b
+                                                  else f l
+                               | _ => f l
+                               end)
+    | None => None
+    end
+  else vs_pred d p.
+
 Definition ob_my_vs (d : vsem) : vsem :=
-  let funs := ob_my_funs (vs_eq3 d) (vs_symb d) in
-  {| vs_name := vs_name d; vs_pred := vs_pred d;
+  let funs := (ob_coll_funs (vs_symb d) ++ ob_my_funs (vs_eq3 d) (vs_symb d))%list in
+  {| vs_name := vs_name d; vs_pred := ob_coll_pred d;
      vs_symb := fun s => match string_assoc _ s funs with Some f => Some f | None => vs_symb d s end;
      vs_agg := vs_agg d;
      vs_is_null := vs_is_null d; vs_truth := vs_truth d; vs_of_truth := vs_of_truth d; vs_eq3 := vs_eq3 d;
      vs_order := vs_order d; vs_canon := vs_canon d; vs_nulls_smallest := vs_nulls_smallest d;
      vs_supports := vs_supports d;
-     vs_scalar_first := vs_scalar_first d; vs_pred_error := vs_pred_error d; vs_const := vs_const d;
+     vs_scalar_first := vs_scalar_first d;
+     vs_pred_error := (fun p l => vs_pred_error d p l || coll_cmp_error p l); vs_const := vs_const d;
      vs_truth_error := vs_truth_error d; vs_cmp_coerce := vs_cmp_coerce d; vs_unify := vs_unify d;
      vs_window_arg := vs_window_arg d; vs_window_result := vs_window_result d;
      vs_tmp_store := vs_tmp_store d; vs_merge_subquery_items := vs_merge_subquery_items d;
