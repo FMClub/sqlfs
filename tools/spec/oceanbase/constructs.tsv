@@ -54,5 +54,9 @@ range_offset_keys	F_Range_Offset_Keys	SELECT a, sum(b) OVER (ORDER BY a, b RANGE
 range_offset_nokey	F_Range_Offset_Keys	SELECT a, sum(b) OVER (RANGE BETWEEN 1 PRECEDING AND CURRENT ROW) FROM t
 range_keys	F_Range_Keys	SELECT a, sum(b) OVER (ORDER BY a, b RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) FROM t
 range_keys_cur	F_Range_Keys	SELECT a, sum(b) OVER (ORDER BY a, b RANGE BETWEEN CURRENT ROW AND UNBOUNDED FOLLOWING) FROM t
+lambda_dup_params	F_Lambda_Invalid	SELECT array_map((x, x) -> x, [1], [2])
+lambda_param_count	F_Lambda_Invalid	SELECT array_map((x, y) -> x + y, [1])
+lambda_subquery	F_Lambda_Invalid	SELECT array_map(x -> (SELECT max(a) FROM t), [1])
+lambda_aggregate	F_Lambda_Invalid	SELECT array_map(x -> x + max(a), [1]) FROM t
 values_row	-	VALUES ROW (1, 2), ROW (3, 4)
 pipes	-	SELECT 'a' || 'b', 1 || 0

@@ -282,6 +282,7 @@ Fixpoint r_e (e : sexpr) : sexpr :=
   | E_Cond c => E_Cond (r_c c)
   | E_Sub q => E_Sub (r_q q)
   | E_Grouping x => E_Grouping (r_e x)
+  | E_Lambda f xs b l => E_Lambda f (map rho xs) (r_e b) (map r_e l)
   end
 
 with r_c (c : scond) : scond :=
@@ -456,6 +457,7 @@ Proof. intros c e1 e2 Hc H1 H2; beq y; rewrite Hc, H1, H2; reflexivity. Qed.
 Lemma b_cond : forall c, Bc c -> Be (E_Cond c). Proof. intros c Hc; beq y; apply Hc. Qed.
 Lemma b_sub : forall q, @Bt (SqlFull.squery T relname) q -> Be (E_Sub q). Proof. intros q _; beq y. Qed.
 Lemma b_grouping : forall x, Be x -> Be (E_Grouping x). Proof. intros x _; beq y. Qed.
+Lemma b_lambda : forall f xs b l, Be b -> LE T relname Be l -> Be (E_Lambda f xs b l). Proof. intros f xs b l _ _; beq y. Qed.
 Lemma b_conj : forall a c1 c2, Bc c1 -> Bc c2 -> Bc (C_Conj a c1 c2).
 Proof. intros a c1 c2 H1 H2; beq d; rewrite H1, H2; reflexivity. Qed.
 Lemma b_not : forall c, Bc c -> Bc (C_Not c). Proof. intros c Hc; beq d; apply Hc. Qed.
@@ -471,7 +473,7 @@ Lemma b_exists : forall q, @Bt (SqlFull.squery T relname) q -> Bc (C_Exists q). 
 
 Lemma eqb_rename : forall x y : SqlFull.sexpr T relname, sexpr_eqb (re x) (re y) = sexpr_eqb x y.
 Proof.
-refine (ind_e T relname Be Bc Bt Bt Bt b_const b_col b_fun b_agg b_aggx b_case b_cond b_sub b_grouping b_conj b_not
+refine (ind_e T relname Be Bc Bt Bt Bt b_const b_col b_fun b_agg b_aggx b_case b_cond b_sub b_grouping b_lambda b_conj b_not
   b_true b_pred b_expr b_quant b_in b_exists _ _ _ _ _ _ _ _ _ _ _ _); intros; exact I.
 Qed.
 
@@ -535,6 +537,12 @@ Proof. intros c e1 e2 Hc H1 H2; kcols; rewrite !map_app, (Hc ce' ce H), (H1 ce' 
 Lemma k_cond : forall c, Cc c -> Ce (E_Cond c). Proof. intros c Hc; kcols; apply Hc; exact H. Qed.
 Lemma k_sub : forall q, Cq q -> Ce (E_Sub q). Proof. intros q Hq; kcols; apply Hq; exact H. Qed.
 Lemma k_grouping : forall x, Ce x -> Ce (E_Grouping x). Proof. intros x Hx; kcols; apply Hx; exact H. Qed.
+Lemma k_lambda : forall f xs b l, Ce b -> LE T relname Ce l -> Ce (E_Lambda f xs b l).
+Proof.
+intros f xs b l Hb Hl; kcols; rewrite map_app, (Hb ce' ce H), (Cflat l ce' ce Hl H); f_equal.
+apply filter_map_rho; intro a; f_equal.
+induction xs as [ | x xs IH]; [reflexivity | cbn [map existsb]; rewrite rho_eqb, IH; reflexivity].
+Qed.
 Lemma k_conj : forall a c1 c2, Cc c1 -> Cc c2 -> Cc (C_Conj a c1 c2).
 Proof. intros a c1 c2 H1 H2; kcols; rewrite map_app, (H1 ce' ce H), (H2 ce' ce H); reflexivity. Qed.
 Lemma k_not : forall c, Cc c -> Cc (C_Not c). Proof. intros c Hc; kcols; apply Hc; exact H. Qed.
@@ -604,21 +612,21 @@ Proof. intros name args ord atts Ha; kcols; apply Cflat; assumption. Qed.
 
 Lemma cols_e : forall e, Ce e.
 Proof.
-exact (ind_e T relname Ce Cc Cq Cs Cf k_const k_col k_fun k_agg k_aggx k_case k_cond k_sub k_grouping k_conj k_not
+exact (ind_e T relname Ce Cc Cq Cs Cf k_const k_col k_fun k_agg k_aggx k_case k_cond k_sub k_grouping k_lambda k_conj k_not
   k_true k_pred k_expr k_quant k_in k_exists k_table k_set k_select k_order k_fetch k_window k_with k_withrec k_spec
   k_fquery k_fjoin k_ffun).
 Qed.
 
 Lemma cols_c : forall c, Cc c.
 Proof.
-exact (ind_c T relname Ce Cc Cq Cs Cf k_const k_col k_fun k_agg k_aggx k_case k_cond k_sub k_grouping k_conj k_not
+exact (ind_c T relname Ce Cc Cq Cs Cf k_const k_col k_fun k_agg k_aggx k_case k_cond k_sub k_grouping k_lambda k_conj k_not
   k_true k_pred k_expr k_quant k_in k_exists k_table k_set k_select k_order k_fetch k_window k_with k_withrec k_spec
   k_fquery k_fjoin k_ffun).
 Qed.
 
 Lemma cols_q : forall q, Cq q.
 Proof.
-exact (ind_q T relname Ce Cc Cq Cs Cf k_const k_col k_fun k_agg k_aggx k_case k_cond k_sub k_grouping k_conj k_not
+exact (ind_q T relname Ce Cc Cq Cs Cf k_const k_col k_fun k_agg k_aggx k_case k_cond k_sub k_grouping k_lambda k_conj k_not
   k_true k_pred k_expr k_quant k_in k_exists k_table k_set k_select k_order k_fetch k_window k_with k_withrec k_spec
   k_fquery k_fjoin k_ffun).
 Qed.
@@ -699,6 +707,11 @@ Proof. intros c e1 e2 Hc H1 H2; kfor; rewrite (Hc ce' ce sa' sa b' b), (H1 ce' c
 Lemma f_cond : forall c, Fc c -> Fe (E_Cond c). Proof. intros c Hc; kfor; apply Hc; assumption. Qed.
 Lemma f_sub : forall q, Fq q -> Fe (E_Sub q). Proof. intros q Hq; kfor; apply Hq; assumption. Qed.
 Lemma f_grouping : forall x, Fe x -> Fe (E_Grouping x). Proof. intros x Hx; kfor; apply Hx; assumption. Qed.
+Lemma f_lambda : forall f xs x l, Fe x -> LE T relname Fe l -> Fe (E_Lambda f xs x l).
+Proof.
+intros f xs x l Hx Hl; kfor; rewrite (Hx ce' ce sa' sa b' b H Hs Hb); f_equal.
+apply existsb_F; intros y Iy; apply (Hl y Iy); assumption.
+Qed.
 Lemma f_conj : forall a c1 c2, Fc c1 -> Fc c2 -> Fc (C_Conj a c1 c2).
 Proof. intros a c1 c2 H1 H2; kfor; rewrite (H1 ce' ce sa' sa b' b), (H2 ce' ce sa' sa b' b); auto. Qed.
 Lemma f_not : forall c, Fc c -> Fc (C_Not c). Proof. intros c Hc; kfor; apply Hc; assumption. Qed.
@@ -765,7 +778,7 @@ Lemma f_ffun : forall name args ord atts, LE T relname Fe args -> Ff (Fr_Fun nam
 
 Lemma foreign_q : forall q, Fq q.
 Proof.
-exact (ind_q T relname Fe Fc Fq Fs Ff f_const f_col f_fun f_agg f_aggx f_case f_cond f_sub f_grouping f_conj f_not
+exact (ind_q T relname Fe Fc Fq Fs Ff f_const f_col f_fun f_agg f_aggx f_case f_cond f_sub f_grouping f_lambda f_conj f_not
   f_true f_pred f_expr f_quant f_in f_exists f_table f_set f_select f_order f_fetch f_window f_with f_withrec f_spec
   f_fquery f_fjoin f_ffun).
 Qed.
@@ -802,6 +815,11 @@ Proof. intros c e1 e2 Hc H1 H2; khas; rewrite (Hc ce' ce sa' sa), (H1 ce' ce sa'
 Lemma h_cond : forall c, Hc_ c -> He_ (E_Cond c). Proof. intros c Hc; khas; apply Hc; assumption. Qed.
 Lemma h_sub : forall q, @Ht_ (SqlFull.squery T relname) q -> He_ (E_Sub q). Proof. intros q _; khas; apply foreign_q; assumption. Qed.
 Lemma h_grouping : forall x, He_ x -> He_ (E_Grouping x). Proof. intros x _; khas; reflexivity. Qed.
+Lemma h_lambda : forall f xs x l, He_ x -> LE T relname He_ l -> He_ (E_Lambda f xs x l).
+Proof.
+intros f xs x l Hx Hl; khas; rewrite (Hx ce' ce sa' sa H Hs); f_equal.
+apply existsb_F; intros y Iy; apply (Hl y Iy); assumption.
+Qed.
 Lemma h_conj : forall a c1 c2, Hc_ c1 -> Hc_ c2 -> Hc_ (C_Conj a c1 c2).
 Proof. intros a c1 c2 H1 H2; khas; rewrite (H1 ce' ce sa' sa), (H2 ce' ce sa' sa); auto. Qed.
 Lemma h_not : forall c, Hc_ c -> Hc_ (C_Not c). Proof. intros c Hc; khas; apply Hc; assumption. Qed.
@@ -823,13 +841,13 @@ Lemma h_exists : forall q, @Ht_ (SqlFull.squery T relname) q -> Hc_ (C_Exists q)
 
 Lemma has_agg_e : forall e, He_ e.
 Proof.
-refine (ind_e T relname He_ Hc_ Ht_ Ht_ Ht_ h_const h_col h_fun h_agg h_aggx h_case h_cond h_sub h_grouping h_conj h_not
+refine (ind_e T relname He_ Hc_ Ht_ Ht_ Ht_ h_const h_col h_fun h_agg h_aggx h_case h_cond h_sub h_grouping h_lambda h_conj h_not
   h_true h_pred h_expr h_quant h_in h_exists _ _ _ _ _ _ _ _ _ _ _ _); intros; exact I.
 Qed.
 
 Lemma has_agg_c : forall c, Hc_ c.
 Proof.
-refine (ind_c T relname He_ Hc_ Ht_ Ht_ Ht_ h_const h_col h_fun h_agg h_aggx h_case h_cond h_sub h_grouping h_conj h_not
+refine (ind_c T relname He_ Hc_ Ht_ Ht_ Ht_ h_const h_col h_fun h_agg h_aggx h_case h_cond h_sub h_grouping h_lambda h_conj h_not
   h_true h_pred h_expr h_quant h_in h_exists _ _ _ _ _ _ _ _ _ _ _ _); intros; exact I.
 Qed.
 
@@ -1183,6 +1201,8 @@ Proof. intros c e1 e2 Hc H1 H2; unfold Se, Sc in *; ksub; rewrite Hc, H1, H2; re
 Lemma u_cond : forall c, Sc c -> Se (E_Cond c). Proof. intros c Hc; unfold Se, Sc in *; ksub; exact Hc. Qed.
 Lemma u_sub : forall q, @St (SqlFull.squery T relname) q -> Se (E_Sub q). Proof. intros q _; unfold Se; ksub; reflexivity. Qed.
 Lemma u_grouping : forall x, Se x -> Se (E_Grouping x). Proof. intros x Hx; unfold Se in *; ksub; exact Hx. Qed.
+Lemma u_lambda : forall f xs x l, Se x -> LE T relname Se l -> Se (E_Lambda f xs x l).
+Proof. intros f xs x l Hx Hl; unfold Se in *; ksub; rewrite Hx; f_equal; apply existsb_F; exact Hl. Qed.
 Lemma u_conj : forall a c1 c2, Sc c1 -> Sc c2 -> Sc (C_Conj a c1 c2).
 Proof. intros a c1 c2 H1 H2; unfold Sc in *; ksub; rewrite H1, H2; reflexivity. Qed.
 Lemma u_not : forall c, Sc c -> Sc (C_Not c). Proof. intros c Hc; unfold Sc in *; ksub; exact Hc. Qed.
@@ -1199,7 +1219,7 @@ Lemma u_exists : forall q, @St (SqlFull.squery T relname) q -> Sc (C_Exists q). 
 (** a renamed expression holds a subquery when the expression does *)
 Lemma has_sub_e : forall e, Se e.
 Proof.
-refine (ind_e T relname Se Sc St St St u_const u_col u_fun u_agg u_aggx u_case u_cond u_sub u_grouping u_conj u_not
+refine (ind_e T relname Se Sc St St St u_const u_col u_fun u_agg u_aggx u_case u_cond u_sub u_grouping u_lambda u_conj u_not
   u_true u_pred u_expr u_quant u_in u_exists _ _ _ _ _ _ _ _ _ _ _ _); intros; exact I.
 Qed.
 
@@ -1315,6 +1335,25 @@ Lemma REnv_row : forall sa' sa t' t env' env, sa' =S= rs sa -> RT t' t -> REnv e
 Proof.
 intros sa' sa t' t env' env Hs Ht H; constructor; [ | exact H].
 split; [exact Hs | split; [constructor; [exact Ht | constructor] | reflexivity]].
+Qed.
+
+(** the slice of the body of a lambda *)
+Lemma lambda_tuple_RT : forall xs l, RT (lambda_tuple T (map rho xs) l) (lambda_tuple T xs l).
+Proof.
+intros xs l; unfold lambda_tuple; apply RT_mk_tuple.
+- rewrite Fset.equal_spec; intro b; rewrite (Fset.mem_eq_2 _ _ _ (rs_mk_set _)); reflexivity.
+- intros a _; revert l; induction xs as [ | b xs IH]; intros [ | v l]; simpl; try apply null_of_rho.
+  rewrite rho_eqb; destruct (Oset.eq_bool (OAtt T) b a); [reflexivity | apply IH].
+Qed.
+
+Lemma REnv_lambda : forall xs l env' env, REnv env' env ->
+  REnv (lambda_slice env' (map rho xs) l :: env') (lambda_slice env xs l :: env).
+Proof.
+intros xs l env' env H; constructor; [ | exact H].
+unfold lambda_slice; split; [ | split]; cbn [fst snd].
+- rewrite Fset.equal_spec; intro b; rewrite (Fset.mem_eq_2 _ _ _ (rs_mk_set _)); reflexivity.
+- constructor; [apply lambda_tuple_RT | constructor].
+- destruct H as [ | [[sa' g'] h'] [[sa g] h] env'0 env0 [_ [_ S3]] _]; [reflexivity | exact S3].
 Qed.
 
 Ltac unf :=
@@ -1443,6 +1482,14 @@ open_e; intros x _ ce' ce env' env Hc He; hid (E_Grouping x).
 rewrite (grouping_R env' env x He); reflexivity.
 Qed.
 
+Lemma e_lambda : forall f xs b l, Ee b -> LE T relname Ee l -> Ee (E_Lambda f xs b l).
+Proof.
+open_e; intros f xs b l IHb IHl ce' ce env' env Hc He; hid (E_Lambda f xs b l).
+assert (M : map (ev' ce' env') (map re l) = map (ev ce env) l) by rcong.
+rewrite M; destruct (first_error O (map (ev ce env) l)) as [e | ]; [reflexivity | ].
+do 3 f_equal; apply map_ext; intro r; apply IHb; [assumption | apply REnv_lambda; exact He].
+Qed.
+
 Lemma e_conj : forall a c1 c2, Ec c1 -> Ec c2 -> Ec (C_Conj a c1 c2).
 Proof. open_e; intros a c1 c2 IH1 IH2 ce' ce env' env Hc He; prep; unf; split; rcong. Qed.
 
@@ -1453,7 +1500,7 @@ Lemma e_true : Ec (C_True T relname).
 Proof. open_e; intros; split; reflexivity. Qed.
 
 Lemma aff_re : forall l, map (sexpr_affinity O) (map re l) = map (sexpr_affinity O) l.
-Proof. intro l; rewrite map_map; apply map_ext; intros [ | a | | | | | | | ]; simpl; trivial. Qed.
+Proof. intro l; rewrite map_map; apply map_ext; intros [ | a | | | | | | | | ]; simpl; trivial. Qed.
 
 Lemma e_pred : forall p l, LE T relname Ee l -> Ec (C_Pred p l).
 Proof.
@@ -2116,7 +2163,7 @@ Qed.
 
 Theorem eval_rename_gen : forall q, Eqr q.
 Proof.
-intro q; exact (ind_q T relname Ee Ec Eqr Es Ef e_const e_col e_fun e_agg e_aggx e_case e_cond e_sub e_grouping
+intro q; exact (ind_q T relname Ee Ec Eqr Es Ef e_const e_col e_fun e_agg e_aggx e_case e_cond e_sub e_grouping e_lambda
                   e_conj e_not e_true e_pred e_expr e_quant e_in e_exists q_table q_set q_select q_order q_fetch
                   q_window q_with q_withrec s_spec fr_query fr_join fr_fun q).
 Qed.

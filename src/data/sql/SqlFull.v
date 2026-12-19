@@ -216,7 +216,12 @@ Inductive feature : Type :=
   (** a [RANGE] frame which is not unbounded at both ends, without offset, over a window whose [ORDER BY] has
       not exactly one key (an error of MariaDB: [ER_RANGE_FRAME_NEEDS_SIMPLE_ORDERBY]; PostgreSQL and MySQL
       accept it) *)
-  | F_Range_Keys.
+  | F_Range_Keys
+  (** a lambda which no engine evaluates ([E_Lambda]): a repeated parameter, a number of parameters which is not
+      the number of the other arguments, a subquery or an aggregate in its body (OceanBase: "Duplicated
+      parameters", "Incorrect parameter count in the call to native function 'lambda function'", "expr in lambda
+      function not supported") *)
+  | F_Lambda_Invalid.
 
 Record dialect : Type :=
   mk_dialect
@@ -363,6 +368,13 @@ Inductive sexpr : Type :=
   | E_Sub : squery -> sexpr
   (** [GROUPING(e)]: 1 if [e] is not grouped in the current grouping set (its value is NULL there), 0 otherwise *)
   | E_Grouping : sexpr -> sexpr
+  (** [f ((x1, ..., xn) -> b, e1, ..., em)]: a function whose first argument is a lambda (the array functions of
+      OceanBase: [array_map], [array_filter], [array_sortby], [array_first]). The arguments [e1, ..., em] are
+      evaluated; the table function [lambda_rows] of the dialect gives the tuples of values to which the lambda
+      is applied (for an array function: the i-th elements of the arrays); [b] is evaluated once for each of
+      them, the parameters [x1, ..., xn] bound to its values in a slice of their own (they hide the columns of
+      the same name); [f] is applied to [m], the values of the arguments and the values of [b]. *)
+  | E_Lambda : symb -> list attribute -> sexpr -> list sexpr -> sexpr
 
 with scond : Type :=
   | C_Conj : and_or -> scond -> scond -> scond
@@ -590,6 +602,8 @@ Fixpoint has_agg_syn (e : sexpr) {struct e} : bool :=
   | E_Fun _ l => (fix go (l : list sexpr) : bool := match l with nil => false | x :: r => has_agg_syn x || go r end) l
   | E_Case c e1 e2 => has_agg_c c || has_agg_syn e1 || has_agg_syn e2
   | E_Cond c => has_agg_c c
+  | E_Lambda _ _ b l =>
+    has_agg_syn b || (fix go (l : list sexpr) : bool := match l with nil => false | x :: r => has_agg_syn x || go r end) l
   | _ => false
   end
 
@@ -633,7 +647,10 @@ Inductive use : Type :=
   | U_Symbol : symb -> nat -> use
   | U_Table_Fun : string -> use
   | U_Pred : predicate -> use
-  | U_Agg : aggregate -> use.
+  | U_Agg : aggregate -> use
+  (** a function whose first argument is a lambda, with [n] other arguments ([E_Lambda]): it is applied to lists of
+      any length (the values of the lambda follow the arguments) *)
+  | U_Lambda : symb -> nat -> use.
 
 
 Definition nulls_features (o : sorder) : list use :=
@@ -703,6 +720,43 @@ Definition order_not_selected (q : squery) (lo : list sorder) : list use :=
   | _ => nil
   end.
 
+(** Does an expression hold a subquery? (the merged and materialized queries, the bodies of the lambdas) *)
+Fixpoint sexpr_has_sub (e : sexpr) : bool :=
+  match e with
+  | E_Const _ | E_Col _ => false
+  | E_Sub _ => true
+  | E_Fun _ l => existsb sexpr_has_sub l
+  | E_Agg _ _ e c => sexpr_has_sub e || scond_has_sub c
+  | E_AggX _ _ e sep lo c =>
+    sexpr_has_sub e || scond_has_sub c ||
+    match sep with Some s => sexpr_has_sub s | None => false end ||
+    existsb (fun o => match o with O_By e _ _ => sexpr_has_sub e end) lo
+  | E_Case c e1 e2 => scond_has_sub c || sexpr_has_sub e1 || sexpr_has_sub e2
+  | E_Cond c => scond_has_sub c
+  | E_Grouping e => sexpr_has_sub e
+  | E_Lambda _ _ b l => sexpr_has_sub b || existsb sexpr_has_sub l
+  end
+
+with scond_has_sub (c : scond) : bool :=
+  match c with
+  | C_Conj _ c1 c2 => scond_has_sub c1 || scond_has_sub c2
+  | C_Not c => scond_has_sub c
+  | C_True => false
+  | C_Pred _ l => existsb sexpr_has_sub l
+  | C_Expr e => sexpr_has_sub e
+  | C_Quant _ _ _ _ _ | C_In _ _ _ | C_Exists _ => true
+  end.
+
+(** The name of the table function of the dialect which gives the tuples of values to which a lambda is applied
+    ([E_Lambda]): no table function of SQL has it. *)
+Definition lambda_rows : string := "->".
+
+(** Is a lambda one which the engines reject ([F_Lambda_Invalid])? *)
+Definition lambda_invalid (xs : list attribute) (b : sexpr) (l : list sexpr) : bool :=
+  negb (Nat.eqb (List.length xs) (List.length l)) ||
+  negb (Oset.all_diff_bool (OAtt T) xs) ||
+  has_agg_syn b || sexpr_has_sub b.
+
 Fixpoint sexpr_uses (e : sexpr) {struct e} : list use :=
   match e with
   | E_Const _ | E_Col _ => nil
@@ -719,6 +773,9 @@ Fixpoint sexpr_uses (e : sexpr) {struct e} : list use :=
   | E_Cond c => (U_Feature F_Cond_Value) :: scond_uses c
   | E_Sub q => squery_uses q
   | E_Grouping e => sexpr_uses e
+  | E_Lambda f xs b l =>
+    U_Lambda f (List.length l) :: U_Table_Fun lambda_rows :: sexpr_uses b ++ flat_map sexpr_uses l ++
+    (if lambda_invalid xs b l then (U_Feature F_Lambda_Invalid) :: nil else nil)
   end
 
 with scond_uses (c : scond) {struct c} : list use :=
@@ -826,6 +883,7 @@ Definition use_ok (supports : feature -> bool) (u : use) : bool :=
   | U_Pred p => known_predicate O p
   | U_Agg a => known_aggregate O a
   | U_Table_Fun name => match table_fun O name with Some _ => true | None => false end
+  | U_Lambda f n => known_symbol O f (S n)
   end.
 
 (** The constructs which a query uses. *)
@@ -1069,6 +1127,8 @@ Fixpoint sexpr_cols (ce : cte_env) (e : sexpr) {struct e} : list attribute :=
   | E_Cond c => scond_cols ce c
   | E_Sub q => squery_cols ce q
   | E_Grouping e => sexpr_cols ce e
+  | E_Lambda _ xs b l =>
+    filter (fun a => negb (existsb (Oset.eq_bool (OAtt T) a) xs)) (sexpr_cols ce b) ++ flat_map (sexpr_cols ce) l
   end
 
 with scond_cols (ce : cte_env) (c : scond) {struct c} : list attribute :=
@@ -1171,6 +1231,7 @@ Fixpoint sexpr_foreign (ce : cte_env) (sa bound : setA) (e : sexpr) {struct e} :
   | E_Cond c => scond_foreign ce sa bound c
   | E_Sub q => squery_foreign ce sa q
   | E_Grouping e => sexpr_foreign ce sa bound e
+  | E_Lambda _ _ b l => sexpr_foreign ce sa bound b || existsb (sexpr_foreign ce sa bound) l
   end
 
 with scond_foreign (ce : cte_env) (sa bound : setA) (c : scond) {struct c} : bool :=
@@ -1228,6 +1289,7 @@ Fixpoint sexpr_has_agg (ce : cte_env) (sa : setA) (e : sexpr) : bool :=
     end
   | E_Case c e1 e2 => scond_has_agg ce sa c || sexpr_has_agg ce sa e1 || sexpr_has_agg ce sa e2
   | E_Cond c => scond_has_agg ce sa c
+  | E_Lambda _ _ b l => sexpr_has_agg ce sa b || existsb (sexpr_has_agg ce sa) l
   end
 
 with scond_has_agg (ce : cte_env) (sa : setA) (c : scond) : bool :=
@@ -1818,31 +1880,7 @@ Definition implicit_group (ce : cte_env) (sa : setA) (s : sselect) (h : scond) (
 
 (** * Merged and materialized queries
 
-    Does an expression hold a subquery? *)
-Fixpoint sexpr_has_sub (e : sexpr) : bool :=
-  match e with
-  | E_Const _ | E_Col _ => false
-  | E_Sub _ => true
-  | E_Fun _ l => existsb sexpr_has_sub l
-  | E_Agg _ _ e c => sexpr_has_sub e || scond_has_sub c
-  | E_AggX _ _ e sep lo c =>
-    sexpr_has_sub e || scond_has_sub c ||
-    match sep with Some s => sexpr_has_sub s | None => false end ||
-    existsb (fun o => match o with O_By e _ _ => sexpr_has_sub e end) lo
-  | E_Case c e1 e2 => scond_has_sub c || sexpr_has_sub e1 || sexpr_has_sub e2
-  | E_Cond c => scond_has_sub c
-  | E_Grouping e => sexpr_has_sub e
-  end
-
-with scond_has_sub (c : scond) : bool :=
-  match c with
-  | C_Conj _ c1 c2 => scond_has_sub c1 || scond_has_sub c2
-  | C_Not c => scond_has_sub c
-  | C_True => false
-  | C_Pred _ l => existsb sexpr_has_sub l
-  | C_Expr e => sexpr_has_sub e
-  | C_Quant _ _ _ _ _ | C_In _ _ _ | C_Exists _ => true
-  end.
+    Does an expression hold a subquery? ([sexpr_has_sub], defined with the constructs of a query) *)
 
 (** Is a query which a derived table or a common table expression reads merged into the query which
     reads it ([true]), or materialized into a temporary table ([false], see [tmp_rows])? The merge is
@@ -2025,6 +2063,19 @@ Definition grouping_part (g : sgroup) (gkeys row_vals : tuple -> list value) (im
   | _ => map (fun grp => (grp, nil)) plain_groups
   end.
 
+(** The lambdas ([E_Lambda]): the tuple which binds the parameters to the values of a tuple of [lambda_rows],
+    and the slice of the body. A lambda keeps the expressions which the current block hides ([is_hidden]). *)
+
+Definition lambda_tuple (xs : list attribute) (l : list value) : tuple :=
+  mk_tuple T (Fset.mk_set (A T) xs)
+           (fun a => match find (fun p => Oset.eq_bool (OAtt T) (fst p) a) (combine xs l) with
+                     | Some (_, v) => v
+                     | None => null_of a
+                     end).
+
+Definition lambda_slice (env : senv) (xs : list attribute) (l : list value) : slice :=
+  (Fset.mk_set (A T) xs, lambda_tuple xs l :: nil, match env with (_, _, hid) :: _ => hid | nil => nil end).
+
 Fixpoint eval_sexpr (ce : cte_env) (env : senv) (e : sexpr) {struct e} : value :=
   if is_hidden env e
   then null O
@@ -2038,6 +2089,15 @@ Fixpoint eval_sexpr (ce : cte_env) (env : senv) (e : sexpr) {struct e} : value :
     match first_error (if lazy_symbol O f then firstn 1 vs else vs) with
     | Some err => err
     | None => interp_fun O f vs
+    end
+  | E_Lambda f xs b l =>
+    let vs := map (eval_sexpr ce env) l in
+    match first_error vs with
+    | Some err => err
+    | None =>
+      let rows := match table_fun O lambda_rows with Some g => g vs | None => nil end in
+      interp_fun O f (value_of_Z O (Z.of_nat (List.length vs)) :: vs ++
+                      map (fun r => eval_sexpr ce (lambda_slice env xs r :: env) b) rows)
     end
   | E_Agg ag sq e c =>
     match agg_env (sexpr_cols ce e ++ scond_cols ce c) env with

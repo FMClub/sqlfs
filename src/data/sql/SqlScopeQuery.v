@@ -42,6 +42,8 @@ Fixpoint atts_e (e : sexpr) {struct e} : list (Tuple.attribute T) :=
   | E_Cond c => atts_c c
   | E_Sub q => atts_q q
   | E_Grouping e => atts_e e
+  (* the parameters of a lambda are counted with the columns of its body *)
+  | E_Lambda _ _ b l => atts_e b ++ flat_map atts_e l
   end
 with atts_c (c : scond) {struct c} : list (Tuple.attribute T) :=
   match c with
@@ -507,6 +509,18 @@ open_v; prep_s; unf.
 match goal with HR : R ?A ?B, HI : incl _ U |- _ => rewrite (grouping_of_R A B x HR HI); destruct HR end; reflexivity.
 Qed.
 
+(** the body of a lambda is evaluated under a slice of its own, which keeps the hidden expressions of the innermost
+    block, common to both environments *)
+Lemma v_lambda : forall f xs b l, Ve b -> LE T relname Ve l -> Ve (E_Lambda f xs b l).
+Proof.
+open_v; prep_s; unf.
+match goal with HR : R ?A ?B, IH : forall ce A B, R A B -> ev ce A b = ev ce B b |- context [ev ?ce _ b] =>
+  replace (fun r => ev ce (lambda_slice A xs r :: A) b) with (fun r => ev ce (lambda_slice B xs r :: B) b)
+    by (extensionality r; replace (lambda_slice A xs r) with (lambda_slice B xs r) by (destruct HR; reflexivity);
+        symmetry; apply IH; rel) end.
+scong.
+Qed.
+
 Lemma v_conj : forall a c1 c2, Vc c1 -> Vc c2 -> Vc (C_Conj a c1 c2).
 Proof. open_v; prep_s; unf; split; scong. Qed.
 
@@ -803,7 +817,7 @@ Qed.
 
 Theorem scope_query : forall q, incl (atts_q T relname q) U -> forall ce A B, R A B -> eq_ ce A q = eq_ ce B q.
 Proof.
-intro q; exact (ind_q T relname Ve Vc Vq Vs Vf v_const v_col v_fun v_agg v_aggx v_case v_cond v_sub v_grouping
+intro q; exact (ind_q T relname Ve Vc Vq Vs Vf v_const v_col v_fun v_agg v_aggx v_case v_cond v_sub v_grouping v_lambda
                   v_conj v_not v_true v_pred v_expr v_quant v_in v_exists v_table v_set v_select v_order v_fetch
                   v_window v_with v_withrec v_spec v_fquery v_fjoin v_ffun q).
 Qed.

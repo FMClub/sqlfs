@@ -75,6 +75,9 @@ def ex(e):
         return '(%s %sREGEXP %s)' % (ex(e[2]), 'NOT ' if e[1] else '', ex(e[3]))
     if k == 'bitnot':
         return '(~ %s)' % ex(e[1])
+    if k == 'lambda':
+        # the first argument of an array function of OceanBase: (x1, ..., xn) -> e
+        return '(%s) -> %s' % (', '.join(ident(p) for p in e[1]), ex(e[2]))
     if k == 'case':
         subj, whens, els = e[1], e[2], e[3]
         w = ' '.join('WHEN %s THEN %s' % (ex(c), ex(v)) for c, v in whens)

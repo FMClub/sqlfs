@@ -54,5 +54,9 @@ range_offset_keys	F_Range_Offset_Keys	no	ERROR 5561: Invalid use of window funct
 range_offset_nokey	F_Range_Offset_Keys	no	ERROR 3587: Window '<unnamed window>' with RANGE N PRECEDING/FOLLOWING frame requires exactly one ORDER BY expression of numeric or temporal type
 range_keys	F_Range_Keys	yes	NULL 3; 1 4; 1 6; 2 6
 range_keys_cur	F_Range_Keys	yes	NULL 6; 1 3; 1 2; 2 NULL
+lambda_dup_params	F_Lambda_Invalid	no	ERROR 5058: Duplicated parameters
+lambda_param_count	F_Lambda_Invalid	no	ERROR 1582: Incorrect parameter count in the call to native function 'lambda function'
+lambda_subquery	F_Lambda_Invalid	no	ERROR 1235: expr in lambda function not supported
+lambda_aggregate	F_Lambda_Invalid	no	ERROR 1235: aggr expr in lambda function not supported
 values_row	-	yes	1 2; 3 4
 pipes	-	yes	0 1
