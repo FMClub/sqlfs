@@ -175,6 +175,7 @@ testing/Test_MariaDB.v
 testing/Test_OceanBase442.v
 testing/Test_OB442_collections_core.v
 testing/Test_OB442_collections_build.v
+testing/Test_OB442_collections_lambda.v
 testing/Test_PolarDBX.v
 testing/Test_MariaDB12.v
 testing/Test_Session.v

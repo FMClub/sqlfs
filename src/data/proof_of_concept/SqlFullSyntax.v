@@ -187,6 +187,9 @@ Definition g_sets (l : list (list sexpr)) := @G_Sets TNull relname l.
 Definition g_rollup (l : list sexpr) := @G_Rollup TNull relname l.
 Definition g_cube (l : list sexpr) := @G_Cube TNull relname l.
 Definition grouping (e : sexpr) : sexpr := @E_Grouping TNull relname e.
+(** [f ((x1, ..., xn) -> b, e1, ..., em)]: a function whose first argument is a lambda (OceanBase) *)
+Definition lam (f : string) (xs : list attribute) (b : sexpr) (l : list sexpr) : sexpr :=
+  @E_Lambda TNull relname (Symbol f) xs b l.
 Definition s_star := @S_Star TNull relname.
 Definition s_list (l : list sitem) := @S_List TNull relname l.
 

@@ -103,7 +103,7 @@ Definition pdx_supports (f : feature) : bool :=
   match f with
   | F_Full_Join | F_Lateral | F_Intersect_All | F_Except_All => false
   | F_Frame_Groups | F_Frame_Exclusion | F_Null_Treatment | F_From_Last => false
-  | F_No_Order_List | F_Range_Keys | F_Range_Offset_Keys | F_Ntile_Zero | F_Frame_Bounds => false
+  | F_No_Order_List | F_Range_Keys | F_Range_Offset_Keys | F_Ntile_Zero | F_Lambda_Invalid | F_Frame_Bounds => false
   | F_Filter_Agg | F_Nulls_Order => false
   | F_Fetch_Ties | F_Fetch_Percent => false
   | F_Rec_Aggregate | F_Group_Aggregate => false

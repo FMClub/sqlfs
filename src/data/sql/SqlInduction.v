@@ -45,6 +45,7 @@ Hypotheses
   (H_Cond : forall c, Pc c -> Pe (E_Cond c))
   (H_Sub : forall q, Pq q -> Pe (E_Sub q))
   (H_Grouping : forall x, Pe x -> Pe (E_Grouping x))
+  (H_Lambda : forall f xs b l, Pe b -> LE l -> Pe (E_Lambda f xs b l))
   (H_Conj : forall a c1 c2, Pc c1 -> Pc c2 -> Pc (C_Conj a c1 c2))
   (H_Not : forall c, Pc c -> Pc (C_Not c))
   (H_True : Pc (C_True T relname))
@@ -82,7 +83,7 @@ with ind_q (q : squery) : Pq q
 with ind_s (sp : sspec) : Ps sp
 with ind_f (f : sfrom) : Pf f.
 Proof.
-- destruct e as [v | a | f l | ag sq e c | ag sq e sep lo c | c e1 e2 | c | q | x].
+- destruct e as [v | a | f l | ag sq e c | ag sq e sep lo c | c e1 e2 | c | q | x | f xs b l].
   + apply H_Const.
   + apply H_Col.
   + apply H_Fun; induction l as [ | x l IH]; intros y Hy; [destruct Hy | ].
@@ -96,6 +97,9 @@ Proof.
   + apply H_Cond, ind_c.
   + apply H_Sub, ind_q.
   + apply H_Grouping, ind_e.
+  + apply H_Lambda; [apply ind_e | ].
+    induction l as [ | x l IH]; intros y Hy; [destruct Hy | ].
+    destruct Hy as [<- | Hy]; [apply ind_e | exact (IH y Hy)].
 - destruct c as [a c1 c2 | c | | p l | e | qtf p l q la | l q la | q].
   + apply H_Conj; apply ind_c.
   + apply H_Not, ind_c.
