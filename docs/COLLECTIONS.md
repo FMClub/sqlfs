@@ -101,8 +101,10 @@ Each group owns its file, its script, its `.known` and its test, so the groups d
 | 4. Lambdas (done: 67 queries, 4 known differences) | `ObCollLambda.v` (`ob_coll_lambda_funs`) | `collections-lambda.test` | `array_map`, `array_filter`, `array_sortby`, `array_first` |
 | 5. Vectors | `ObVector.v` (`ob_vector_funs`) | `collections-vector.test` | `cosine_distance`, `cosine_similarity`, `inner_product`, `inner_product_similarity`, `negative_inner_product`, `l1_distance`, `l2_distance`, `l2_similarity`, `l2_squared`, `vector_dims`, `vector_norm`, `vector_distance`, `vector_similarity` |
 
-`OceanBase.v` puts the five tables before its own functions (`ob_coll_funs`); `base` is the table of the dialect,
-for an entry which completes an existing name (`reverse`, `+`) and must keep its behaviour on the other values. The
+`OceanBase.v` puts the five tables before its own functions (`ob_coll_funs`); the `base` of a group is the tables of
+the later groups, then the table of the dialect (`table_then`), for an entry which completes an existing name
+(`reverse`, `+`) and must keep its behaviour on the other values: the `+` of arrays (group 2) hands a vector operand
+on to the `+` of vectors (group 5), which hands the scalars on to that of the dialect. The
 rules of `tools/functions/catalogue.py` mark the names of each group `planned`; a name becomes modelled when it is
 in its table (regenerate `docs/closeouts/OceanBaseMySQL.md` with `tools/functions/closeout.sh`). The internal
 functions of the vector indexes (`vec_*`) stay excluded.
@@ -159,7 +161,11 @@ What each group also owns, besides its names:
    body is the literal `NULL` (`array_filter` and `array_first` are NULL on the server), and the `VARCHAR(262144)`
    type of a string parameter (`CONCAT` of one with a column is "Column length too big" on the server).
 5. `VECTOR(n)` (elements `FLOAT`, binary32), the conversion of `'[1,2]'` to a vector, the arithmetic of vectors, and
-   the distances (doubles: `l2_distance('[1,2]','[3,4]')` is `2.8284271247461903`).
+   the distances (doubles: `l2_distance('[1,2]','[3,4]')` is `2.8284271247461903`). Done: `ObVector.v` models the
+   float steps of the AVX2 loops of the source (and the AVX-512 normalization of the similarities) with `IEEE.v`,
+   the strict and lenient conversions of arrays and texts, `VECTOR(n)` columns, `+`/`-`/`*` and `=` of vectors;
+   `collections-vector.test` (165 queries, 16 held out) agrees with the server in every case
+   (`docs/functions/oceanbase.md`).
 
 Each group merges into `feature/pipeline-dev` of `FMClub/sqlfs` after the local CI, then ports its change to
 `rocq/sqlfs/` of SQLMRLab (whose copy of the library has diverged: port by hand, then build every library of

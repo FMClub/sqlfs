@@ -1952,19 +1952,33 @@ Definition ob_my_funs (eq3 : value -> value -> bool3) (base : string -> option (
 
 (** the record of the MySQL mode: that of MySQL with the session of OceanBase ([ob_my_default_session]), whose
     table of functions is completed and corrected by [ob_my_funs]; every other field is that of [d] *)
-(** the functions on the collections ([ObCollections.v]), by group *)
-Definition ob_coll_funs (base : string -> option (list value -> value)) : list (string * (list value -> value)) :=
-  (ob_coll_build_funs base ++ ob_coll_set_funs base ++ ob_coll_map_funs base ++ ob_coll_lambda_funs base
-   ++ ob_vector_funs base)%list.
+(** the functions on the collections ([ObCollections.v]), by group; the [base] of a group is the tables of
+    the later groups, then that of the dialect, so that an entry which completes an existing name ([+] on
+    arrays, on vectors) hands the other values on *)
+Definition table_then (t : list (string * (list value -> value))) (base : string -> option (list value -> value))
+  (s : string) : option (list value -> value) :=
+  match string_assoc _ s t with Some f => Some f | None => base s end.
 
-(** [=], [<>] and [!=] on a collection ([coll_eq3]), and [IN] with one element; the other predicates are those of
-    [d] *)
+Definition ob_coll_funs (base : string -> option (list value -> value)) : list (string * (list value -> value)) :=
+  let t5 := ob_vector_funs base in
+  let b4 := table_then t5 base in
+  let t4 := ob_coll_lambda_funs b4 in
+  let b3 := table_then t4 b4 in
+  let t3 := ob_coll_map_funs b3 in
+  let b2 := table_then t3 b3 in
+  let t2 := ob_coll_set_funs b2 in
+  let b1 := table_then t2 b2 in
+  (ob_coll_build_funs b1 ++ t2 ++ t3 ++ t4 ++ t5)%list.
+
+(** [=], [<>] and [!=] on a collection ([coll_eq3], [vec_eq3] for a vector), and [IN] with one element; the other
+    predicates are those of [d] *)
 Definition ob_coll_pred (d : vsem) (p : string) : option (list value -> bool3) :=
   let neg := negb (String.eqb p "=") in
   if existsb (String.eqb p) ("=" :: "<>" :: "!=" :: nil) then
     match vs_pred d p with
     | Some f => Some (fun l => match l with
-                               | a :: b :: nil => if (is_coll a || is_coll b)%bool then coll_eq3 neg a b else f l
+                               | a :: b :: nil => if (is_vec_value a || is_vec_value b)%bool then vec_eq3 neg a b
+                                                  else if (is_coll a || is_coll b)%bool then coll_eq3 neg a b else f l
                                | _ => f l
                                end)
     | None => None
@@ -1972,7 +1986,8 @@ Definition ob_coll_pred (d : vsem) (p : string) : option (list value -> bool3) :
   else if existsb (String.eqb p) ("in" :: "not in" :: nil) then
     match vs_pred d p with
     | Some f => Some (fun l => match l with
-                               | a :: b :: nil => if (is_coll a || is_coll b)%bool then coll_eq3 (String.eqb p "not in") a b
+                               | a :: b :: nil => if (is_vec_value a || is_vec_value b)%bool then vec_eq3 (String.eqb p "not in") a b
+                                                  else if (is_coll a || is_coll b)%bool then coll_eq3 (String.eqb p "not in") a b
                                                   else f l
                                | _ => f l
                                end)
@@ -1991,7 +2006,9 @@ Definition ob_my_vs (d : vsem) : vsem :=
      vs_nulls_smallest := vs_nulls_smallest d;
      vs_supports := vs_supports d;
      vs_scalar_first := vs_scalar_first d;
-     vs_pred_error := (fun p l => vs_pred_error d p l || coll_cmp_error p l || ob_sort_key_error p l); vs_const := vs_const d;
+     vs_pred_error := (fun p l => vs_pred_error d p l
+                                 || (if existsb is_vec_value l then vec_cmp_error p l else coll_cmp_error p l)
+                                 || ob_sort_key_error p l); vs_const := vs_const d;
      vs_truth_error := vs_truth_error d; vs_cmp_coerce := vs_cmp_coerce d; vs_unify := (fun l => vs_unify d (ob_coll_unify l));
      vs_window_arg := vs_window_arg d; vs_window_result := vs_window_result d;
      vs_tmp_store := vs_tmp_store d; vs_merge_subquery_items := vs_merge_subquery_items d;

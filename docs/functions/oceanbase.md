@@ -161,3 +161,38 @@ compiles them, so an empty table fails too, where the model, which fails on a ro
 constant key (`SELECT array(1) ORDER BY 1`), which the model also does only when the sort has one row;
 `COUNT(DISTINCT c)` of a collection ("vector aggregation with distinct is not supported") and `c IN (SELECT ...)`
 ("Invalid data type for the operation").
+## Collections: vectors
+
+The functions of group 5 of `docs/COLLECTIONS.md`, in the table `ob_vector_funs` of `src/data/dialects/ObVector.v`.
+The queries are in `tools/spec/oceanbase/collections-vector.test` (the last 16 are held-out probes, written after the
+model), the answers of the server (OceanBase CE 4.4.2.1, 2026-12-19) in
+`tools/spec/oceanbase/4.4.2.1/collections-vector.result`, and `src/testing/Test_OB442_collections_vector.v` checks
+that the model gives every one of them (165 cases, no difference). The arguments are read as vectors of floats: a
+`VECTOR(n)` or an `ARRAY(FLOAT)` as it is; another array element by element (strictly for one argument, leniently
+for two: `l2_distance(['12abc'],[0])` is 12); a string as a relaxed JSON array (`'[+1, .5, "2", true,]'`); with a
+`VECTOR(n)`, the other argument is converted to a `VECTOR(n)` (numbers only, `n` of them). NULL gives NULL; a NULL
+element, arrays of different lengths, a nested array, a map or another scalar are errors. The results are doubles
+computed as the AVX2 code of the source does (float lanes for more than 4 elements, `IEEE.v` for each rounding).
+
+| Function | Semantics | Source |
+|---|---|---|
+| `l2_distance` | the square root of `l2_squared`; NULL for empty vectors; an infinite result is "distance value is overflow" | `ob_expr_vector.cpp`, `ob_vector_l2_distance.h` (`l2_square` of AVX2) |
+| `l2_squared` | the sum of the squares of the float differences: double adds up to 4 elements, 8 or 4 float lanes above | `ob_vector_l2_distance.h` |
+| `l1_distance` | the sum, in double, of the absolute float differences; an infinite sum is an error | `ob_vector_l1_distance.h` |
+| `inner_product` | the sum of the float products: added to a double up to 4 elements, float lanes summed in order above | `ob_vector_ip_distance.h` (`ip_distance` of AVX2) |
+| `negative_inner_product` | `-inner_product`, 0 kept as 0 | `ob_expr_vector.cpp` |
+| `cosine_distance` | `1 - ip / sqrt(\|a\|² \|b\|²)`, the cosine bounded to `[-1, 1]`; NULL when a norm is 0; a NaN cosine is an error | `ob_vector_cosine_distance.h` |
+| `cosine_similarity` | `(1 + c) / 2`, `c` the inner product of the vectors normalized in float (AVX-512 sum of the squares, not normalized when within 0.00001 of 1) bounded to `[-1, 1]`; empty vectors are an error | `ob_expr_vector_similarity.cpp`, `ob_vector_common_util.cpp` (`L2_normalize_vector`) |
+| `inner_product_similarity` | `(1 + c) / 2`, `c` as for `cosine_similarity`, not bounded | `ob_vector_ip_similarity.h` |
+| `l2_similarity` | `1 / (1 + l2_squared)` | `ob_vector_l2_similarity.h` |
+| `vector_dims` | the number of elements (converted strictly) | `ob_expr_vector.cpp` |
+| `vector_norm` | the square root of the sum, in double, of the float squares; an infinite sum is an error | `ob_vector_norm.cpp` |
+| `vector_distance` | `vector_distance(a, b [, metric])`: `l2_distance` (`EUCLIDEAN`, the default), `cosine_distance` (`COSINE`), `inner_product` (`DOT`), `l1_distance` (`MANHATTAN`) | `ob_expr_vector.cpp`, `sql_parser_mysql_mode.y` (`vector_distance_metric`) |
+| `vector_similarity` | `vector_similarity(a, b [, metric])`: `cosine_similarity` (`COSINE`, the default), `inner_product_similarity` (`DOT`), `l2_similarity` (`EUCLIDEAN`); `MANHATTAN` is an error | `ob_expr_vector_similarity.cpp` |
+| `+`, `-`, `*` | with a vector: the other operand converted to its `VECTOR(n)`, the operation on floats element by element; an infinite element is an error | `ob_expr_add.cpp`, `ob_array_expr_utils.cpp` (`vector_datum_add`) |
+| `/`, unary `-` | an error on a vector | `ob_expr_div.cpp`, `ob_expr_neg.cpp` |
+
+A `VECTOR(n)` column (`sql2coq.py`) stores a string as its floats (a number beyond the floats is an infinity, which
+the server writes 0). `=`, `<>`, `!=` and `IN` with one element compare a vector with the other operand converted
+to its `VECTOR(n)`, float by float (`vec_eq3`): `u = '[1,2]'`, `u = ['1','2']` are 1; different lengths are an
+error.
