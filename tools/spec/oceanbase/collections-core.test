@@ -1,0 +1,25 @@
+# The core of the collections of OceanBase (docs/COLLECTIONS.md): the constructor ARRAY and [...], the element
+# type of an array, the text of a collection, = and <> on arrays, and the comparisons which are errors.
+# Run by probe.py; the recorded output is collections-core.result (gen_cases.py: Test_OB442_collections_core.v).
+SELECT array(1, 2, 3), [1, 2], array('a', 'b'), array(1.5, 2), array(1, NULL), [[1, 2], [3]];
+SELECT array(1, 1.5), array(1, CAST(1 AS DOUBLE)), array(1.5, '2'), array(1, 'a', 1.5), array(1.25, 1.5);
+SELECT array(NULL), array(NULL, NULL), array('a', NULL), array(TRUE, FALSE);
+SELECT array(0.1 + 0.2), array(1 / 3), array(CAST(1.5 AS FLOAT)), array(1.123456789012345678);
+SELECT array(18446744073709551615), array(-9223372036854775808), array(CAST(1 AS UNSIGNED));
+SELECT array(CAST('1e20' AS DOUBLE)), array(CAST('1e-7' AS DOUBLE)), array(CAST('123456789012345678' AS DOUBLE)), array(CAST('0.000001' AS DOUBLE)), array(CAST('1e15' AS DOUBLE)), array(CAST('1e16' AS DOUBLE));
+SELECT array(CAST(0.1 AS FLOAT)), array(CAST('1e20' AS FLOAT)), array(CAST(16777217 AS FLOAT)), array(CAST(123456.7 AS FLOAT));
+SELECT array('a"b', 'c\\d', ''), array('q''s', '/');
+SELECT array(array(1, 2), array(3)), [[1, NULL], NULL];
+SELECT array(DATE '2020-01-01');
+SELECT array(array(1), 2);
+SELECT array(1, 2) = array(1, 2), array(1, 2) = array(1, 3), array(1, 2) = array(1, 2, 3), array(1, 2) = array(2, 1);
+SELECT array(1, 2) != array(1, 3), array(1, 2) <> array(1, 2), NOT (array(1, 2) = array(1, 3));
+SELECT array(1, 2) = array(1.0, 2), array(1, 2) = array(1.5, 2), array('1') = array(1), array(1, 2) = array('1', '2');
+SELECT array(1, NULL) = array(1, NULL), array(1, NULL) = array(1, 2), [[1, NULL]] = [[1, NULL]], array(1, 2) = NULL;
+SELECT array(1.0) = array(CAST(1 AS DOUBLE)), array('a') = array('A'), array('a') = array('a ');
+SELECT array(1) IN (array(1)), array(2) IN (array(1));
+SELECT array(1, 2) < array(1, 3);
+SELECT array(1, 2) >= array(1, 3);
+SELECT array(1, 2) <=> array(1, 2);
+SELECT array(1, 2) IS NULL, array(1, 2) IS NOT NULL;
+SELECT DISTINCT a FROM (SELECT array(2) a UNION ALL SELECT array(1) UNION ALL SELECT array(2)) t;

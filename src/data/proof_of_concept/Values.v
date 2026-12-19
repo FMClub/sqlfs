@@ -157,6 +157,12 @@ Module NullValues.
     - [Value_J]      : a JSON value [(t, k)]: its compact text [t] ([Json.v]); [k] is 0 for a value
                        whose objects are normalized (MySQL [JSON], PostgreSQL [jsonb]), 1 for a
                        PostgreSQL [json], which keeps its text
+    - [Value_A]      : a collection of OceanBase (MySQL mode) [(t, l)]: its type [t] as [DESC] prints it
+                       ([ARRAY(BIGINT)], [ARRAY(ARRAY(INT))], [MAP(BIGINT,VARCHAR(262144))],
+                       [VECTOR(3)]) and its elements [l]: the elements of an [ARRAY] or a [VECTOR] in
+                       order (an element is a value of the element type, [NULL] included; a nested
+                       array is a [Value_A]); a [MAP] is the pair of arrays [[keys; values]], as the
+                       server stores it ([ObMapType]); see [docs/COLLECTIONS.md]
     - [Value_Err]    : the failure of an evaluation (division by zero in PostgreSQL,
                        an invalid conversion, ...), with the kind of the error. It
                        belongs to no SQL domain: a query whose evaluation produces it
@@ -174,7 +180,8 @@ Inductive value : Set :=
   | Value_C : option (string * string) -> value
   | Value_T : option (Z * nat) -> value
   | Value_V : option (Z * Z * Z) -> value
-  | Value_J : option (string * nat) -> value.
+  | Value_J : option (string * nat) -> value
+  | Value_A : option (string * list value) -> value.
 
 Register value as datacert.value.type.
 Register Value_string as datacert.value.Value_string.
@@ -195,6 +202,7 @@ match v with
   | Value_T _ => type_Z
   | Value_V _ => type_Z
   | Value_J _ => type_string
+  | Value_A _ => type_string
   end.
 
 (** Default values for each type: the NULL of that type. *)
@@ -209,7 +217,7 @@ Definition default_value d :=
 Definition is_null v :=
   match v with
   | Value_string None | Value_Z None | Value_bool None | Value_Q None | Value_D None | Value_F None 
-  | Value_I None | Value_C None | Value_T None | Value_V None | Value_J None => true
+  | Value_I None | Value_C None | Value_T None | Value_V None | Value_J None | Value_A None => true
   | _ => false
   end.
 
@@ -253,9 +261,12 @@ Definition value_rank v : N :=
   | Value_T _ => 9%N
   | Value_V _ => 10%N
   | Value_J _ => 11%N
+  | Value_A _ => 12%N
   end.
 
-Definition value_compare x y :=
+(** the structural order of the collections ([Value_A]): their types, then their elements in the
+    lexicographic order ([comparelA] of [OrderedSet.v]) *)
+Fixpoint value_compare x y :=
   match x, y with
     | Value_string s1, Value_string s2 => option_compare _ string_compare s1 s2
     | Value_Z z1, Value_Z z2 => option_compare _ Z.compare z1 z2
@@ -269,14 +280,66 @@ Definition value_compare x y :=
     | Value_T d1, Value_T d2 => option_compare _ (Oset.compare OInt) d1 d2
     | Value_V d1, Value_V d2 => option_compare _ (Oset.compare OIntv) d1 d2
     | Value_J d1, Value_J d2 => option_compare _ (Oset.compare OJson) d1 d2
+    | Value_A None, Value_A None => Eq
+    | Value_A None, Value_A (Some _) => Lt
+    | Value_A (Some _), Value_A None => Gt
+    | Value_A (Some (t1, l1)), Value_A (Some (t2, l2)) =>
+      match string_compare t1 t2 with
+      | Eq => comparelA value_compare l1 l2
+      | c => c
+      end
     | _, _ => N.compare (value_rank x) (value_rank y)
   end.
 
-Definition OVal : Oset.Rcd value.
-split with value_compare.
-- (* 1/3 *)
-  intros [[s1 | ] | [z1 | ] | [b1 | ] | [q1 | ] | e1 | [d1 | ] | [f1 | ] | [i1 | ] | [k1 | ] | [t1 | ] | [v1 | ] | [j1 | ]] [[s2 | ] | [z2 | ] | [b2 | ] | [q2 | ] | e2 | [d2 | ] | [f2 | ] | [i2 | ] | [k2 | ] | [t2 | ] | [v2 | ] | [j2 | ]];
-    simpl; try discriminate; trivial.
+(** An induction principle for the values which goes into the elements of the collections. *)
+Definition not_coll (v : value) : Prop := match v with Value_A (Some _) => False | _ => True end.
+
+Fixpoint value_ind_coll (P : value -> Prop)
+  (HA : forall t l, Forall P l -> P (Value_A (Some (t, l))))
+  (Ho : forall v, not_coll v -> P v) (v : value) : P v :=
+  match v as v0 return P v0 with
+  | Value_A (Some (t, l)) =>
+    HA t l ((fix G (l : list value) : Forall P l :=
+               match l with
+               | nil => Forall_nil P
+               | u :: k => Forall_cons u (value_ind_coll P HA Ho u) (G k)
+               end) l)
+  | v' => Ho v' I
+  end.
+
+Lemma string_compare_eq_ok : forall s1 s2, match string_compare s1 s2 with Eq => s1 = s2 | _ => s1 <> s2 end.
+Proof. exact (Oset.eq_bool_ok Ostring). Qed.
+
+Lemma string_compare_eq : forall s1 s2, string_compare s1 s2 = Eq -> s1 = s2.
+Proof. intros s1 s2 H; generalize (string_compare_eq_ok s1 s2); rewrite H; trivial. Qed.
+
+Lemma string_compare_lt_gt : forall s1 s2, string_compare s1 s2 = CompOpp (string_compare s2 s1).
+Proof. exact (Oset.compare_lt_gt Ostring). Qed.
+
+Lemma string_compare_lt_trans :
+  forall s1 s2 s3, string_compare s1 s2 = Lt -> string_compare s2 s3 = Lt -> string_compare s1 s3 = Lt.
+Proof. exact (Oset.compare_lt_trans Ostring). Qed.
+
+Lemma string_compare_refl : forall s, string_compare s s = Eq.
+Proof. intro s; generalize (string_compare_eq_ok s s); case (string_compare s s); trivial; intro H; case H; trivial. Qed.
+
+Lemma value_compare_eq_ok :
+  forall x y, match value_compare x y with Eq => x = y | _ => x <> y end.
+Proof.
+intro x; pattern x; apply value_ind_coll; clear x.
+- intros u1 l1 IH [[s2 | ] | [z2 | ] | [b2 | ] | [q2 | ] | e2 | [d2 | ] | [f2 | ] | [i2 | ] | [k2 | ] | [t2 | ] | [v2 | ] | [j2 | ] | [[u2 l2] | ]]; simpl; try discriminate; trivial.
+  generalize (string_compare_eq_ok u1 u2); case (string_compare u1 u2).
+  + intro; subst u2.
+    assert (H := comparelA_eq_bool_ok value_compare l1 l2
+                   (fun a1 a2 h1 _ => proj1 (Forall_forall _ l1) IH a1 h1 a2)).
+    revert H; case (comparelA value_compare l1 l2).
+    * intro; subst; trivial.
+    * intros H K; injection K; apply H.
+    * intros H K; injection K; apply H.
+  + intros H K; injection K; intros; apply H; assumption.
+  + intros H K; injection K; intros; apply H; assumption.
+- intros x Hx; destruct x as [[s1 | ] | [z1 | ] | [b1 | ] | [q1 | ] | e1 | [d1 | ] | [f1 | ] | [i1 | ] | [k1 | ] | [t1 | ] | [v1 | ] | [j1 | ] | [[u1 l1] | ]]; try contradiction Hx;
+  intros [[s2 | ] | [z2 | ] | [b2 | ] | [q2 | ] | e2 | [d2 | ] | [f2 | ] | [i2 | ] | [k2 | ] | [t2 | ] | [v2 | ] | [j2 | ] | [[u2 l2] | ]]; simpl; try discriminate; trivial.
   + generalize (Oset.eq_bool_ok Ostring s1 s2); simpl; case (string_compare s1 s2).
     * apply (f_equal (fun x => Value_string (Some x))).
     * intros H1 H2; injection H2; apply H1.
@@ -332,24 +395,19 @@ split with value_compare.
     * apply (f_equal (fun x => Value_J (Some x))).
     * intros H1 H2; injection H2; apply H1.
     * intros H1 H2; injection H2; apply H1.
-- (* 1/2 *)
-  intros [[s1 | ] | [z1 | ] | [b1 | ] | [q1 | ] | e1 | [d1 | ] | [f1 | ] | [i1 | ] | [k1 | ] | [t1 | ] | [v1 | ] | [j1 | ]] [[s2 | ] | [z2 | ] | [b2 | ] | [q2 | ] | e2 | [d2 | ] | [f2 | ] | [i2 | ] | [k2 | ] | [t2 | ] | [v2 | ] | [j2 | ]]
-         [[s3 | ] | [z3 | ] | [b3 | ] | [q3 | ] | e3 | [d3 | ] | [f3 | ] | [i3 | ] | [k3 | ] | [t3 | ] | [v3 | ] | [j3 | ]]; simpl; trivial; try discriminate.
-  + apply (Oset.compare_lt_trans Ostring).
-  + apply (Oset.compare_lt_trans OZ).
-  + apply (Oset.compare_lt_trans Obool).
-  + apply (Oset.compare_lt_trans OQc).
-  + apply (Oset.compare_lt_trans Ostring).
-  + apply (Oset.compare_lt_trans ODec).
-  + apply (Oset.compare_lt_trans OFlt).
-  + apply (Oset.compare_lt_trans OInt).
-  + apply (Oset.compare_lt_trans OColl).
-  + apply (Oset.compare_lt_trans OInt).
-  + apply (Oset.compare_lt_trans OIntv).
-  + apply (Oset.compare_lt_trans OJson).
-- (* 1/1 *)
-  intros [[s1 | ] | [z1 | ] | [b1 | ] | [q1 | ] | e1 | [d1 | ] | [f1 | ] | [i1 | ] | [k1 | ] | [t1 | ] | [v1 | ] | [j1 | ]] [[s2 | ] | [z2 | ] | [b2 | ] | [q2 | ] | e2 | [d2 | ] | [f2 | ] | [i2 | ] | [k2 | ] | [t2 | ] | [v2 | ] | [j2 | ]];
-    simpl; trivial.
+Qed.
+
+Lemma value_compare_lt_gt :
+  forall x y, value_compare x y = CompOpp (value_compare y x).
+Proof.
+intro x; pattern x; apply value_ind_coll; clear x.
+- intros u1 l1 IH [[s2 | ] | [z2 | ] | [b2 | ] | [q2 | ] | e2 | [d2 | ] | [f2 | ] | [i2 | ] | [k2 | ] | [t2 | ] | [v2 | ] | [j2 | ] | [[u2 l2] | ]]; simpl; trivial.
+  rewrite (string_compare_lt_gt u1 u2).
+  case (string_compare u2 u1); simpl; trivial.
+  apply comparelA_lt_gt.
+  intros a1 a2 h1 _; apply (proj1 (Forall_forall _ l1) IH a1 h1 a2).
+- intros x Hx; destruct x as [[s1 | ] | [z1 | ] | [b1 | ] | [q1 | ] | e1 | [d1 | ] | [f1 | ] | [i1 | ] | [k1 | ] | [t1 | ] | [v1 | ] | [j1 | ] | [[u1 l1] | ]]; try contradiction Hx;
+  intros [[s2 | ] | [z2 | ] | [b2 | ] | [q2 | ] | e2 | [d2 | ] | [f2 | ] | [i2 | ] | [k2 | ] | [t2 | ] | [v2 | ] | [j2 | ] | [[u2 l2] | ]]; simpl; trivial.
   + apply (Oset.compare_lt_gt Ostring).
   + apply (Oset.compare_lt_gt OZ).
   + apply (Oset.compare_lt_gt Obool).
@@ -362,6 +420,49 @@ split with value_compare.
   + apply (Oset.compare_lt_gt OInt).
   + apply (Oset.compare_lt_gt OIntv).
   + apply (Oset.compare_lt_gt OJson).
+Qed.
+
+Lemma value_compare_eq_eq :
+  forall x y, value_compare x y = Eq -> x = y.
+Proof. intros x y H; generalize (value_compare_eq_ok x y); rewrite H; trivial. Qed.
+
+Lemma value_compare_lt_trans :
+  forall x y z, value_compare x y = Lt -> value_compare y z = Lt -> value_compare x z = Lt.
+Proof.
+intro x; pattern x; apply value_ind_coll; clear x.
+- intros u1 l1 IH [[s2 | ] | [z2 | ] | [b2 | ] | [q2 | ] | e2 | [d2 | ] | [f2 | ] | [i2 | ] | [k2 | ] | [t2 | ] | [v2 | ] | [j2 | ] | [[u2 l2] | ]] [[s3 | ] | [z3 | ] | [b3 | ] | [q3 | ] | e3 | [d3 | ] | [f3 | ] | [i3 | ] | [k3 | ] | [t3 | ] | [v3 | ] | [j3 | ] | [[u3 l3] | ]]; simpl; trivial; try discriminate.
+  case_eq (string_compare u1 u2); intro H12; try discriminate;
+  case_eq (string_compare u2 u3); intro H23; try discriminate.
+  + rewrite (string_compare_eq _ _ H12), H23; intros H1 H2.
+    apply comparelA_lt_trans with l2; trivial.
+    * intros a1 a2 a3 _ _ _ K1 K2; rewrite (value_compare_eq_eq _ _ K1); assumption.
+    * intros a1 a2 a3 _ _ _ K1 K2; rewrite (value_compare_eq_eq _ _ K1); assumption.
+    * intros a1 a2 a3 _ _ _ K1 K2; rewrite <- (value_compare_eq_eq _ _ K2); assumption.
+    * intros a1 a2 a3 h1 _ _ K1 K2; apply (proj1 (Forall_forall _ l1) IH a1 h1 a2 a3 K1 K2).
+  + rewrite (string_compare_eq _ _ H12), H23; trivial.
+  + rewrite <- (string_compare_eq _ _ H23), H12; trivial.
+  + rewrite (string_compare_lt_trans u1 u2 u3 H12 H23); trivial.
+- intros x Hx; destruct x as [[s1 | ] | [z1 | ] | [b1 | ] | [q1 | ] | e1 | [d1 | ] | [f1 | ] | [i1 | ] | [k1 | ] | [t1 | ] | [v1 | ] | [j1 | ] | [[u1 l1] | ]]; try contradiction Hx;
+  intros [[s2 | ] | [z2 | ] | [b2 | ] | [q2 | ] | e2 | [d2 | ] | [f2 | ] | [i2 | ] | [k2 | ] | [t2 | ] | [v2 | ] | [j2 | ] | [[u2 l2] | ]] [[s3 | ] | [z3 | ] | [b3 | ] | [q3 | ] | e3 | [d3 | ] | [f3 | ] | [i3 | ] | [k3 | ] | [t3 | ] | [v3 | ] | [j3 | ] | [[u3 l3] | ]]; simpl; trivial; try discriminate.
+  + apply (Oset.compare_lt_trans Ostring).
+  + apply (Oset.compare_lt_trans OZ).
+  + apply (Oset.compare_lt_trans Obool).
+  + apply (Oset.compare_lt_trans OQc).
+  + apply (Oset.compare_lt_trans Ostring).
+  + apply (Oset.compare_lt_trans ODec).
+  + apply (Oset.compare_lt_trans OFlt).
+  + apply (Oset.compare_lt_trans OInt).
+  + apply (Oset.compare_lt_trans OColl).
+  + apply (Oset.compare_lt_trans OInt).
+  + apply (Oset.compare_lt_trans OIntv).
+  + apply (Oset.compare_lt_trans OJson).
+Qed.
+
+Definition OVal : Oset.Rcd value.
+split with value_compare.
+- exact value_compare_eq_ok.
+- exact value_compare_lt_trans.
+- exact value_compare_lt_gt.
 Defined.
 
 Definition FVal := Fset.build OVal.

@@ -304,9 +304,10 @@ insensitive for ASCII); `reverse_unordered_selects` changes only unspecified ord
 ### OceanBase MySQL mode (4.8)
 
 Functions: `docs/closeouts/OceanBaseMySQL.md`, regenerated at the release of the ValScope paper, OceanBase CE 4.4.2.1
-(tag `v4.4.2_CE_BP1`, `8cf64ed`): 507 names registered by `REG_OP`; none left to model: 183 modelled, 8 by a
-construct, 316 excluded with a reason, among them the 34 array and map functions of 4.3 (the master of November 2026
-had 527 names and 72 not modelled). The functions of
+(tag `v4.4.2_CE_BP1`, `8cf64ed`): 507 names registered by `REG_OP`: 184 modelled, 8 by a construct, 269 excluded
+with a reason, and 46 not modelled yet, the functions of the collections (arrays, maps and vectors), whose core is
+modelled and whose functions are modelled by groups (`docs/COLLECTIONS.md`; the master of November 2026 had 527
+names and 72 not modelled). The functions of
 the MySQL mode which MySQL does not have, and those where OceanBase differs (`ROUND`, `TRUNCATE`, the time zone
 `+08:00` of the session), are in `ob_my_funs` of `OceanBase.v` and in `docs/functions/oceanbase.md`. Constructs: as MySQL, with the differences of the table
 "Where the dialects differ" (`PAD SPACE` collation, `MINUS`, `FULL JOIN`, `GROUPING SETS` in MySQL mode). Hints have no
@@ -367,8 +368,7 @@ in `tools/spec/oceanbase/` (`probe.py`; outputs in `tools/spec/oceanbase/4.4.2.1
   translated and checked by the extracted interpreter: no difference.
 
 Not covered: the Oracle mode (the CE image has no Oracle tenant), accent folding of `utf8mb4_general_ci`
-(`'ä' = 'a'`), and the 34 array and map functions, which are excluded like the vectors (the values of the model have
-no array or map kind).
+(`'ä' = 'a'`), and the functions of the collections which their groups have not modelled yet (`docs/COLLECTIONS.md`).
 
 ## Versions (TODO 4.10)
 

@@ -379,9 +379,21 @@ REASONS['OceanBaseMySQL'] = [
     (r'^to_pinyin$', 'excluded',
      'needs the pinyin dictionary of the server (ob_expr_to_pinyin_tab.cpp, some 20,000 characters): the model has '
      'no table of the Chinese characters'),
-    (r'^(array|map|element_at|cardinality$|string_to_array$)', 'excluded',
-     'type not modelled: the array and map types of OceanBase 4.3 (the values of the model have no array or map '
-     'kind, as for the vectors)'),
+    # the collections (src/data/dialects/ObCollections.v, docs/COLLECTIONS.md): one rule per group of functions
+    (r'^(array|element_at|cardinality|array_length|array_to_string|string_to_array|array_range|array_append|'
+     r'array_prepend|array_concat|array_slice)$', 'planned',
+     'collections of OceanBase, group 1 (constructors, conversions and access, ObCollBuild.v): not modelled yet'),
+    (r'^(array_contains|array_contains_all|array_overlaps|array_position|array_distinct|array_remove|array_compact|'
+     r'array_sort|array_union|array_intersect|array_except|array_sum|array_avg|array_min|array_max|'
+     r'array_difference)$', 'planned',
+     'collections of OceanBase, group 2 (search, set and aggregate functions of arrays, ObCollSet.v): not modelled yet'),
+    (r'^(map|map_keys|map_values)$', 'planned',
+     'collections of OceanBase, group 3 (maps, ObCollMap.v): not modelled yet'),
+    (r'^(array_map|array_filter|array_sortby|array_first)$', 'planned',
+     'collections of OceanBase, group 4 (array functions with a lambda argument, ObCollLambda.v): not modelled yet'),
+    (r'^(cosine_distance|cosine_similarity|l1_distance|l2_distance|l2_similarity|l2_squared|inner_product|'
+     r'inner_product_similarity|negative_inner_product|vector_dims|vector_norm|vector_distance|vector_similarity)$',
+     'planned', 'collections of OceanBase, group 5 (vectors, ObVector.v): not modelled yet'),
 ] + MY_FAMILY
 REASONS['OceanBaseOracle'] = MY_FAMILY + [
     (r'^(acos|asin|atan|atan2|cos|cosh|exp|ln|log|sin|sinh|sqrt|tan|tanh|remainder|power)$', 'planned',

@@ -25,13 +25,13 @@ Import NullValues.
 
 Inductive stype : Type :=
   | ST_Null | ST_Unknown | ST_Bool | ST_Int | ST_Decimal | ST_Float | ST_Text | ST_Date | ST_Time
-  | ST_Timestamp | ST_Json | ST_Interval.
+  | ST_Timestamp | ST_Json | ST_Interval | ST_Coll.
 
 Definition stype_eqb (a b : stype) : bool :=
   match a, b with
   | ST_Null, ST_Null | ST_Unknown, ST_Unknown | ST_Bool, ST_Bool | ST_Int, ST_Int | ST_Decimal, ST_Decimal
   | ST_Float, ST_Float | ST_Text, ST_Text | ST_Date, ST_Date | ST_Time, ST_Time | ST_Timestamp, ST_Timestamp
-  | ST_Json, ST_Json | ST_Interval, ST_Interval => true
+  | ST_Json, ST_Json | ST_Interval, ST_Interval | ST_Coll, ST_Coll => true
   | _, _ => false
   end.
 
@@ -49,6 +49,7 @@ Definition stype_of_value (literal_unknown : bool) (v : value) : stype :=
     match Nat.modulo k 10 with 0 => ST_Date | 1 => ST_Time | _ => ST_Timestamp end
   | Value_V (Some _) => ST_Interval
   | Value_J (Some _) => ST_Json
+  | Value_A (Some _) => ST_Coll
   | _ => ST_Null
   end.
 
@@ -62,6 +63,7 @@ Definition pg_category (t : stype) : nat :=
   | ST_Date | ST_Time | ST_Timestamp => 4
   | ST_Json => 5
   | ST_Interval => 6
+  | ST_Coll => 7
   | ST_Null | ST_Unknown => 0
   end.
 

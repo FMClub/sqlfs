@@ -10,7 +10,11 @@ Three inputs, all in this directory:
 - values.test: statements and queries on values (collation, arithmetic, conversions, NULLs, functions); the output
   values.result is in the format of the result files of mysqltest (the statement, a header, the rows, or
   `ERROR code (state): message`), which tools/spec/sql2coq.py translates to conformance cases;
-- server.sql: the version, the build and the defaults of the session; the output is server.txt.
+- server.sql: the version, the build and the defaults of the session; the output is server.txt;
+- the other scripts NAME.test of this directory (the collections: collections-*.test, docs/COLLECTIONS.md): in
+  the format of values.test, each in a new session of its own database; the output is NAME.result, which
+  gen_cases.py translates to src/testing/Test_OB442_NAME.v.
+`--scripts NAME.test ...` runs only those scripts (a group of functions records its own answers).
 
 The values are the text which the server sends (no conversion by the client). The session is the default one of a
 new connection: nothing is set, so the recorded results are those of the default [sql_mode] and collation.
@@ -73,9 +77,15 @@ def main():
     ap.add_argument('--password', default='')
     ap.add_argument('--db', default='probe')
     ap.add_argument('--out', required=True)
+    ap.add_argument('--scripts', nargs='*', help='only these scripts of this directory (NAME.test)')
     a = ap.parse_args()
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
+
+    if a.scripts is not None:
+        for name in a.scripts:
+            run_script(a, HERE / name, out / (Path(name).stem + '.result'))
+        return
 
     con = connect(a)
     cur = con.cursor()
@@ -130,6 +140,33 @@ def main():
         elif r is not None:
             lines.append(r)
     (out / 'values.result').write_text('\n'.join(lines) + '\n')
+    con.close()
+
+    for script in sorted(HERE.glob('*.test')):
+        if script.name != 'values.test':
+            run_script(a, script, out / (script.stem + '.result'))
+
+
+def run_script(a, script, result):
+    """a script NAME.test in a new database of its own, in one session; its answers in result"""
+    db = a.db + '_' + ''.join(c if c.isalnum() else '_' for c in script.stem)
+    con = connect(a)
+    cur = con.cursor()
+    cur.execute('DROP DATABASE IF EXISTS %s' % db)
+    cur.execute('CREATE DATABASE %s' % db)
+    con.close()
+    con = connect(a, db)
+    cur = con.cursor()
+    lines = []
+    for st in statements(script.read_text()):
+        lines.append(st)
+        r = run(cur, st.rstrip().rstrip(';'))
+        if isinstance(r, tuple):
+            lines.append('\t'.join(r[0]))
+            lines += ['\t'.join(x) for x in r[1]]
+        elif r is not None:
+            lines.append(r)
+    result.write_text('\n'.join(lines) + '\n')
     con.close()
 
 
