@@ -824,7 +824,8 @@ Definition PostgreSQL : vsem :=
           (fun v => v) false false
           pg_table_funs
           (fun q => to_float false (Q2Qc q))
-          pg_client.
+          pg_client
+          (fun _ => false).
 
 (** * The DateStyle [Postgres, MDY] of the regression database
 
@@ -878,4 +879,5 @@ Definition PostgreSQL_regress : vsem :=
                            | Value_T (Some _) => match pg_datestyle_value v with
                                                  | Value_string (Some t) => Cell_Text t
                                                  | _ => pg_client v end
-                           | _ => pg_client v end |}.
+                           | _ => pg_client v end;
+     vs_key_error := vs_key_error PostgreSQL |}.

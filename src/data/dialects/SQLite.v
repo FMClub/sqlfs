@@ -713,4 +713,5 @@ Definition SQLite : vsem :=
           (fun v => v) false false
           lite_table_funs
           (fun q => to_float false (Q2Qc q))
-          Cell_Value.
+          Cell_Value
+          (fun _ => false).

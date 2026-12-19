@@ -139,8 +139,9 @@ What each group also owns, besides its names:
      (`elems_eq`, `coll_eq` of `ObCollections.v`): `map(1,2) = map('1',2)` is 1;
    - a new field of the dialect of `SqlFull.v`, `key_error : value -> bool`, marks the keys which `ORDER BY`,
      `GROUP BY` and the windows cannot sort or group (`key_fails`; the rows with such a key fail, like those
-     with an error); `dialect_of` takes it from `vs_pred_error d "sort key" [v]`, which is false for every
-     dialect but OceanBase's (`ob_sort_key_error`); the theorems which assume a dialect without errors
+     with an error); `dialect_of` takes it from the new field `vs_key_error` of the record of a dialect,
+     `fun _ => false` for every dialect but OceanBase's (`ob_sort_key_error`; definitionally false, so that the
+     proofs over the other dialects need no case on the values); the theorems which assume a dialect without errors
      (`sql_full_agree2`, `sql_full_agree3`, `sql_full_alg2`, `sql_full_alg3`) assume `key_error` false too;
    - the aggregates of a collection (`ob_coll_agg`), the type of a column of a set operation (`ob_coll_unify`
      in `vs_unify`) and the identity of two collections (`ob_coll_canon` in `vs_canon`: the numbers by value);

@@ -145,7 +145,7 @@ Definition pdx_restrict (d : vsem) : vsem :=
      vs_window_arg := vs_window_arg d; vs_window_result := vs_window_result d;
      vs_tmp_store := vs_tmp_store d; vs_merge_subquery_items := vs_merge_subquery_items d;
      vs_tmp_dedup := vs_tmp_dedup d;
-     vs_table_fun := vs_table_fun d; vs_of_rat := vs_of_rat d; vs_client := vs_client d |}.
+     vs_table_fun := vs_table_fun d; vs_of_rat := vs_of_rat d; vs_client := vs_client d; vs_key_error := vs_key_error d |}.
 
 (** PolarDB-X under a session [ss] (a script which changes [sql_mode] or [div_precision_increment]:
     [my_with pdx_default_session ...]) *)

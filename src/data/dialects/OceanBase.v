@@ -2007,8 +2007,8 @@ Definition ob_my_vs (d : vsem) : vsem :=
      vs_supports := vs_supports d;
      vs_scalar_first := vs_scalar_first d;
      vs_pred_error := (fun p l => vs_pred_error d p l
-                                 || (if existsb is_vec_value l then vec_cmp_error p l else coll_cmp_error p l)
-                                 || ob_sort_key_error p l); vs_const := vs_const d;
+                                 || (if existsb is_vec_value l then vec_cmp_error p l else coll_cmp_error p l));
+     vs_const := vs_const d;
      vs_truth_error := vs_truth_error d; vs_cmp_coerce := vs_cmp_coerce d; vs_unify := (fun l => vs_unify d (ob_coll_unify l));
      vs_window_arg := vs_window_arg d; vs_window_result := vs_window_result d;
      vs_tmp_store := vs_tmp_store d; vs_merge_subquery_items := vs_merge_subquery_items d;
@@ -2018,7 +2018,8 @@ Definition ob_my_vs (d : vsem) : vsem :=
                                else match ob_coll_set_table_fun s with Some f => Some f | None => vs_table_fun d s end);
      vs_of_rat := vs_of_rat d;
      (* a [FLOAT] is written with 6 significant digits ([ob_flt_text]): [CAST(16777217 AS FLOAT)] is [16777200] *)
-     vs_client := fun v => match ob_flt_text v with Some t => Cell_Number t | None => vs_client d v end |}.
+     vs_client := fun v => match ob_flt_text v with Some t => Cell_Number t | None => vs_client d v end;
+     vs_key_error := ob_sort_key_error |}.
 
 Definition OceanBaseMySQL : vsem := ob_my_vs (mysql_vs ob_my_default_session "OceanBase (MySQL mode)" ob_my_supports).
 
@@ -2518,4 +2519,5 @@ Definition OceanBaseOracle : vsem :=
           (fun v => v) false false
           (fun _ => None)
           NullValues.value_of_rat
-          Cell_Value.
+          Cell_Value
+          (fun _ => false).
