@@ -308,6 +308,9 @@ Definition ob_flt_text (v : value) : option string :=
                 if ((-14 <=? decpt) && ((decpt <=? 15) || (decpt <? len)))%Z then fixed_text ds decpt
                 else mantissa_text ds ++ "e" ++ exp_text 0 false (decpt - 1))
       | F_NegZero => Some "-0"
+      (* an infinite element of a vector (a text beyond the floats stored into a [VECTOR(n)] column) is
+         written 0 ([ob_gcvt] of an infinity) *)
+      | F_PosInf | F_NegInf => Some "0"
       | _ => None
       end
     else None

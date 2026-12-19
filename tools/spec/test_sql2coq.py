@@ -546,6 +546,23 @@ def ob_map_columns():
 
 
 @test
+def ob_vector_columns():
+    """2026-12-19: a VECTOR(n) column of OceanBase stores a string as its floats (an infinity beyond the floats, -0
+    kept); a text which is not n numbers is not replayed; the metric of VECTOR_DISTANCE is a keyword, passed as a
+    string."""
+    text = ("CREATE TABLE t (v VECTOR(3));\n"
+            "INSERT INTO t VALUES ('[1,2.5,-0]'), (' [1e39, .5, +1,] '), (NULL);\n"
+            "SELECT vector_distance(v, '[0,0,0]', COSINE) FROM t;\nx\n1\n")
+    out = translate('OceanBaseMySQL', {'a': text})['a']
+    for t in ('"VECTOR(3)"', 'IEEE.F_NegZero', 'IEEE.F_PosInf', 'Qmake (5) (2)', 'NullValues.Value_A None',
+              '(fn "vector_distance"', '(str "cosine")'):
+        assert t in out, (t, out)
+    bad = translate('OceanBaseMySQL', {'a': "CREATE TABLE t (v VECTOR(2));\nINSERT INTO t VALUES ('[\"1\",2]');\n"
+                                            "SELECT v FROM t;\nv\n[1,2]\n"})['a']
+    assert 'VECTOR(2)' not in bad, bad
+
+
+@test
 def json_value_query_clauses():
     """JSON_VALUE and JSON_QUERY: the clauses RETURNING, ON EMPTY, ON ERROR and the wrapper become arguments."""
     out = translate('OceanBaseMySQL', {'a': (

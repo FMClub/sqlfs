@@ -389,9 +389,6 @@ REASONS['OceanBaseMySQL'] = [
      'collections of OceanBase, group 2 (search, set and aggregate functions of arrays, ObCollSet.v): not modelled yet'),
     (r'^(map|map_keys|map_values)$', 'planned',
      'collections of OceanBase, group 3 (maps, ObCollMap.v): not modelled yet'),
-    (r'^(cosine_distance|cosine_similarity|l1_distance|l2_distance|l2_similarity|l2_squared|inner_product|'
-     r'inner_product_similarity|negative_inner_product|vector_dims|vector_norm|vector_distance|vector_similarity)$',
-     'planned', 'collections of OceanBase, group 5 (vectors, ObVector.v): not modelled yet'),
 ] + MY_FAMILY
 REASONS['OceanBaseOracle'] = MY_FAMILY + [
     (r'^(acos|asin|atan|atan2|cos|cosh|exp|ln|log|sin|sinh|sqrt|tan|tanh|remainder|power)$', 'planned',

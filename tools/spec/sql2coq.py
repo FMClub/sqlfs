@@ -17,6 +17,7 @@ import hashlib
 import re
 import sys
 import json
+import math
 
 # ----------------------------------------------------------------------------------------
 # Lexer
@@ -1448,6 +1449,20 @@ class P:
                     if lname == 'json_query':
                         args += [('str', wrapper), ('str', ' '.join(flags))]
                     return ('call', lname, args, False, False)
+                if lname in ('vector_distance', 'vector_similarity') and ENGINE == 'mysql':
+                    # OceanBase: VECTOR_DISTANCE (a, b [, metric]), the metric a keyword (COSINE, DOT,
+                    # EUCLIDEAN, MANHATTAN), passed as its name in lower case
+                    args = [self.expr()]
+                    self.need_op(',')
+                    args.append(self.expr())
+                    if self.eat_op(','):
+                        t = self.peek()
+                        if t[0] not in ('id', 'kw') or t[1].lower() not in ('cosine', 'dot', 'euclidean', 'manhattan'):
+                            raise Skip('vector metric')
+                        self.i += 1
+                        args.append(('str', t[1].lower()))
+                    self.need_op(')')
+                    return ('call', lname, args, False, False)
                 if lname == 'position':
                     a = self.e_bitor()
                     self.need_kw('in')
@@ -2030,7 +2045,11 @@ FUNS = {'date_add', 'date_sub', 'bin', 'oct', 'conv', 'crc32', 'inet_aton', 'ine
         'array_compact', 'array_sort', 'array_union', 'array_intersect', 'array_except', 'array_sum', 'array_avg',
         'array_min', 'array_max', 'array_difference',
         # group 3 (ObCollMap.v)
-        'map', 'map_keys', 'map_values'}
+        'map', 'map_keys', 'map_values',
+        # the vectors of OceanBase (ObVector.v, group 5)
+        'cosine_distance', 'cosine_similarity', 'inner_product', 'inner_product_similarity', 'negative_inner_product',
+        'l1_distance', 'l2_distance', 'l2_similarity', 'l2_squared', 'vector_dims', 'vector_norm', 'vector_distance',
+        'vector_similarity'}
 # the array functions of OceanBase whose first argument is a lambda (ObCollLambda.v)
 LAMBDA_FUNS = {'array_map', 'array_filter', 'array_sortby', 'array_first'}
 ALIAS = {'ucase': 'upper', 'lcase': 'lower', 'character_length': 'char_length'}
@@ -3233,6 +3252,9 @@ def parse_create(toks):
             fsp = 0
             if ty in ('datetime', 'timestamp', 'time') and p.op('(') and p.peek(1)[0] == 'num':
                 fsp = int(p.peek(1)[1])
+            if ty == 'vector' and DIALECT == 'OceanBaseMySQL' and p.op('(') and p.peek(1)[0] == 'num':
+                # OceanBase: VECTOR(n), n floats (docs/COLLECTIONS.md, group 5)
+                width = ('vec', int(p.peek(1)[1]))
             if ty in ('decimal', 'numeric'):
                 # DECIMAL(p, s); DECIMAL(p) and DECIMAL have the scale 0
                 width = ('dec', 0)
@@ -3255,6 +3277,8 @@ def parse_create(toks):
             elif ty in ('date', 'datetime', 'timestamp', 'time') and ENGINE != 'sqlite':
                 kind = 'Z'
                 width = ('tmp', ty, fsp)
+            elif isinstance(width, tuple) and width[0] == 'vec':
+                kind = 'Z'
             elif ty in NUM_TYPES:
                 kind = 'Z'
             elif ty in DEC_TYPES:
@@ -3477,6 +3501,51 @@ def literal(p):
     raise Skip('insert value')
 
 
+def vector_text(s):
+    """The doubles of the text of an OceanBase vector ('[1, 2.5, 3]'): a relaxed JSON array of numbers (+1, .5, 1.
+    and 01 are numbers, a comma may follow the last one); None when it is not one (ObVector.v, vtext)."""
+    num = re.compile(r'[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$')
+    t = s.strip(' \t\n\r')
+    if not (t.startswith('[') and t.endswith(']')):
+        return None
+    body = t[1:-1].strip(' \t\n\r')
+    if body == '':
+        return []
+    if body.endswith(','):
+        body = body[:-1]
+    out = []
+    for e in body.split(','):
+        e = e.strip(' \t\n\r')
+        # a VECTOR takes numbers only: a string, a boolean or null is an error
+        if not num.match(e):
+            return None
+        out.append(float(e))
+    return out
+
+
+def vector_value(lit, n):
+    """The Coq value of a string stored into a VECTOR(n) column of OceanBase: its doubles rounded to floats (a
+    double beyond the floats is an infinity, which the server prints as 0)."""
+    import numpy
+    if lit[0] != 'str':
+        raise Skip('number into vector column')
+    ds = vector_text(lit[1])
+    if ds is None or len(ds) != n:
+        raise Skip('vector value')
+    elems = []
+    for d in ds:
+        with numpy.errstate(over='ignore'):
+            f = float(numpy.float32(d))
+        if math.isinf(f):
+            elems.append('(NullValues.VF true (IEEE.F_%sInf, NullValues.Qc_of_Z 0))' % ('Neg' if f < 0 else 'Pos'))
+        elif f == 0 and math.copysign(1, f) < 0:
+            elems.append('(NullValues.VF true (IEEE.F_NegZero, NullValues.Qc_of_Z 0))')
+        else:
+            num_, den = f.as_integer_ratio()
+            elems.append('(NullValues.VF true (IEEE.F_Finite, Qcanon.Q2Qc (QArith_base.Qmake (%d) (%d))))' % (num_, den))
+    return '(NullValues.Value_A (Some ("VECTOR(%d)", [%s])))' % (n, '; '.join(elems))
+
+
 def conv_value(lit, kind, limit=None):
     """The Coq value which is stored, with the conversion of the column type."""
     if isinstance(limit, tuple) and limit[0] == 'coll' and limit[1].startswith('MAP('):
@@ -3492,6 +3561,8 @@ def conv_value(lit, kind, limit=None):
         raise Skip('truncation')
     if lit[0] == 'num' and isinstance(limit, tuple) and limit[0] not in ('dec', 'flt', 'uns', 'pgint', 'char', 'tmp') and '.' not in lit[1] and 'e' not in lit[1].lower() and not (limit[0] <= int(lit[1]) <= limit[1]):
         raise Skip('out of range')
+    if isinstance(limit, tuple) and limit[0] == 'vec':
+        return '(NullValues.Value_A None)' if lit[0] == 'null' else vector_value(lit, limit[1])
     if isinstance(limit, tuple) and limit[0] == 'coll':
         # an array column of OceanBase: the text converted by the model (ObCollections.ob_coll_of_text)
         if lit[0] == 'null':
