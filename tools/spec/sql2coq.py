@@ -3374,11 +3374,12 @@ def literal(p):
 
 def conv_value(lit, kind, limit=None):
     """The Coq value which is stored, with the conversion of the column type."""
-    if isinstance(limit, tuple) and limit[0] == 'coll':
+    if isinstance(limit, tuple) and limit[0] == 'coll' and limit[1].startswith('MAP('):
+        # a map column of OceanBase: its text ('{1:"y"}', not JSON) read here (coll_value)
         if lit[0] == 'null':
             return 'NullValues.Value_A None'
         if lit[0] != 'str':
-            raise Skip('number into collection column')
+            raise Skip('number into map column')
         return coll_value(coll_text(lit[1]), limit[1])
     if lit[0] == 'str' and isinstance(limit, tuple) and limit[0] == 'char' and len(lit[1]) > limit[1]:
         raise Skip('truncation')

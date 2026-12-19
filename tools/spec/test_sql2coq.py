@@ -532,6 +532,20 @@ def ob_array_columns():
 
 
 @test
+def ob_map_columns():
+    """2026-12-19: a map column of OceanBase (MAP(INT,VARCHAR(10))) is read with the type which DESC writes, and the
+    text of a map inserted into it ('{2:"b", 1:"a", 2:"c"}') gives its keys sorted, the last value of a repeated
+    key; an array column keeps the conversion of the model (ob_coll_of_text)."""
+    text = ("CREATE TABLE t (m MAP(INT, VARCHAR(10)), a INT[]);\n"
+            "INSERT INTO t VALUES ('{2:\"b\", 1:\"a\", 2:\"c\"}', '[1]'), (NULL, NULL);\n"
+            "SELECT m FROM t;\nm\n{1:\"a\",2:\"c\"}\nNULL\n")
+    out = translate('OceanBaseMySQL', {'a': text})['a']
+    for t in ('"MAP(INT,VARCHAR(10))"', '"ARRAY(INT)", [VZ (1); VZ (2)]', '"ARRAY(VARCHAR(10))", [VS "a"; VS "c"]',
+              '"ARRAY(INT)" "[1]"', 'NullValues.Value_A None'):
+        assert t in out, (t, out)
+
+
+@test
 def json_value_query_clauses():
     """JSON_VALUE and JSON_QUERY: the clauses RETURNING, ON EMPTY, ON ERROR and the wrapper become arguments."""
     out = translate('OceanBaseMySQL', {'a': (
