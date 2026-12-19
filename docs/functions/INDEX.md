@@ -43,23 +43,26 @@ Every name of the tables of functions, predicates and aggregates, the files whic
 | `age` | PostgreSQL.v | datetime.md |
 | `and` | MySQL.v, SQLite.v, Values.v | conditional.md |
 | `any_value` | MySQL.v, PostgreSQL.v | aggregates.md |
-| `array` | PostgreSQL.v | aggregates.md |
+| `array` | ObCollBuild.v, PostgreSQL.v | aggregates.md |
 | `array_agg` | PostgreSQL.v | aggregates.md |
-| `array_append` | PostgreSQL.v | json_arrays.md |
+| `array_append` | ObCollBuild.v, PostgreSQL.v | json_arrays.md |
 | `array_cat` | PostgreSQL.v | json_arrays.md |
+| `array_concat` | ObCollBuild.v | oceanbase.md |
 | `array_dims` | PostgreSQL.v | json_arrays.md |
-| `array_length` | PostgreSQL.v | json_arrays.md |
+| `array_length` | ObCollBuild.v, PostgreSQL.v | json_arrays.md |
 | `array_lower` | PostgreSQL.v | json_arrays.md |
 | `array_ndims` | PostgreSQL.v | json_arrays.md |
 | `array_position` | PostgreSQL.v | json_arrays.md |
 | `array_positions` | PostgreSQL.v | json_arrays.md |
-| `array_prepend` | PostgreSQL.v | json_arrays.md |
+| `array_prepend` | ObCollBuild.v, PostgreSQL.v | json_arrays.md |
+| `array_range` | ObCollBuild.v | oceanbase.md |
 | `array_remove` | PostgreSQL.v | json_arrays.md |
 | `array_replace` | PostgreSQL.v | json_arrays.md |
 | `array_reverse` | PostgreSQL.v | closeout.md |
-| `array_to_string` | PostgreSQL.v | json_arrays.md |
+| `array_slice` | ObCollBuild.v | oceanbase.md |
+| `array_to_string` | ObCollBuild.v, PostgreSQL.v | json_arrays.md |
 | `array_upper` | PostgreSQL.v | json_arrays.md |
-| `ascii` | MySQL.v, OceanBase.v, PostgreSQL.v | strings.md |
+| `ascii` | MySQL.v, OceanBase.v, PostgreSQL.v | oceanbase.md |
 | `asin` | ValueKit.v, Values.v | math.md |
 | `atan` | ValueKit.v, Values.v | math.md |
 | `atan2` | ValueKit.v, Values.v | math.md |
@@ -73,7 +76,7 @@ Every name of the tables of functions, predicates and aggregates, the files whic
 | `bit_or` | MySQL.v | aggregates.md |
 | `bit_xor` | MySQL.v, PostgreSQL.v | aggregates.md |
 | `btrim` | PostgreSQL.v | strings.md |
-| `cardinality` | PostgreSQL.v | json_arrays.md |
+| `cardinality` | ObCollBuild.v, PostgreSQL.v | json_arrays.md |
 | `case` | MySQL.v, OceanBase.v, SQLite.v, Values.v | conditional.md |
 | `cast_bigint` | Values.v | core.md |
 | `cast_bool` | Values.v | core.md |
@@ -81,6 +84,7 @@ Every name of the tables of functions, predicates and aggregates, the files whic
 | `cast_datetime` | MySQL.v | core.md |
 | `cast_decimal` | MySQL.v, Values.v | core.md |
 | `cast_double` | MySQL.v | core.md |
+| `cast_float` | ObCollBuild.v | oceanbase.md |
 | `cast_float4` | Values.v | core.md |
 | `cast_float8` | Values.v | core.md |
 | `cast_int` | MySQL.v, OceanBase.v, SQLite.v, Values.v | core.md |
@@ -99,7 +103,7 @@ Every name of the tables of functions, predicates and aggregates, the files whic
 | `ceil` | MySQL.v, OceanBase.v, ValueKit.v, Values.v | math.md |
 | `ceiling` | MySQL.v, ValueKit.v, Values.v | math.md |
 | `changes` | SystemFuns.v | system.md |
-| `char` | MySQL.v, SQLite.v | strings.md |
+| `char` | MySQL.v, SQLite.v | oceanbase.md |
 | `char_length` | MySQL.v, Values.v | core.md |
 | `character_length` | MySQL.v, PostgreSQL.v | closeout.md |
 | `chr` | OceanBase.v, PostgreSQL.v | strings.md |
@@ -152,6 +156,7 @@ Every name of the tables of functions, predicates and aggregates, the files whic
 | `dround` | PostgreSQL.v | closeout.md |
 | `dsqrt` | PostgreSQL.v | closeout.md |
 | `dtrunc` | PostgreSQL.v | closeout.md |
+| `element_at` | ObCollBuild.v | oceanbase.md |
 | `elt` | MySQL.v | strings.md |
 | `exp` | ValueKit.v, Values.v | math.md |
 | `export_set` | MySQL.v | closeout.md |
@@ -234,9 +239,12 @@ Every name of the tables of functions, predicates and aggregates, the files whic
 | `json_overlaps` | MySQL.v | json_arrays.md |
 | `json_patch` | SQLite.v | json_arrays.md |
 | `json_pretty` | MySQL.v | json_arrays.md |
+| `json_query` | OceanBase.v | oceanbase.md |
 | `json_quote` | MySQL.v, SQLite.v | json_arrays.md |
 | `json_remove` | MySQL.v, SQLite.v | json_arrays.md |
 | `json_replace` | MySQL.v, SQLite.v | json_arrays.md |
+| `json_schema_valid` | OceanBase.v | oceanbase.md |
+| `json_schema_validation_report` | OceanBase.v | oceanbase.md |
 | `json_search` | MySQL.v | json_arrays.md |
 | `json_set` | MySQL.v, SQLite.v | json_arrays.md |
 | `json_strip_nulls` | PostgreSQL.v | json_arrays.md |
@@ -244,6 +252,7 @@ Every name of the tables of functions, predicates and aggregates, the files whic
 | `json_typeof` | Values.v | core.md |
 | `json_unquote` | MySQL.v | core.md |
 | `json_valid` | MySQL.v, SQLite.v | core.md |
+| `json_value` | OceanBase.v | oceanbase.md |
 | `jsonb_agg` | PostgreSQL.v | aggregates.md |
 | `jsonb_array_length` | Values.v | core.md |
 | `jsonb_build_array` | Values.v | core.md |
@@ -366,7 +375,7 @@ Every name of the tables of functions, predicates and aggregates, the files whic
 | `regexp_substr` | MySQL.v, OceanBase.v, PostgreSQL.v | regex.md |
 | `repeat` | MySQL.v, Values.v | core.md |
 | `replace` | MySQL.v, OceanBase.v, SQLite.v, Values.v | core.md |
-| `reverse` | MySQL.v, Values.v | core.md |
+| `reverse` | MySQL.v, ObCollBuild.v, Values.v | core.md |
 | `right` | MySQL.v, Values.v | core.md |
 | `round` | MySQL.v, OceanBase.v, SQLite.v, Values.v | datetime.md |
 | `row is not null` | ValueKit.v | core.md |
@@ -381,7 +390,7 @@ Every name of the tables of functions, predicates and aggregates, the files whic
 | `rpad` | MySQL.v, OceanBase.v, PostgreSQL.v | strings.md |
 | `rtrim` | MySQL.v, OceanBase.v, PostgreSQL.v, SQLite.v, Values.v | core.md |
 | `scale` | PostgreSQL.v | closeout.md |
-| `schema` | SystemFuns.v | system.md |
+| `schema` | SystemFuns.v | oceanbase.md |
 | `sec_to_time` | MySQL.v | datetime.md |
 | `second` | MySQL.v | core.md |
 | `session_user` | SystemFuns.v | system.md |
@@ -407,7 +416,7 @@ Every name of the tables of functions, predicates and aggregates, the files whic
 | `strcmp` | MySQL.v | strings.md |
 | `strftime` | SQLite.v | datetime.md |
 | `string_agg_sep` | PostgreSQL.v, SQLite.v | core.md |
-| `string_to_array` | PostgreSQL.v | json_arrays.md |
+| `string_to_array` | ObCollBuild.v, PostgreSQL.v | json_arrays.md |
 | `strpos` | PostgreSQL.v | strings.md |
 | `subdate` | MySQL.v | datetime.md |
 | `subscript` | PostgreSQL.v | core.md |

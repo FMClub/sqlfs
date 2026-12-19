@@ -22,6 +22,7 @@ SOURCES = [
     'src/data/dialects/MySQL.v',
     'src/data/dialects/SQLite.v',
     'src/data/dialects/OceanBase.v',
+    'src/data/dialects/ObCollBuild.v',
     'src/data/dialects/StringFuns.v',
     'src/data/dialects/RegexFuns.v',
     'src/data/dialects/Aggregates.v',

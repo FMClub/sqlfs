@@ -1965,7 +1965,8 @@ FUNS = {'date_add', 'date_sub', 'bin', 'oct', 'conv', 'crc32', 'inet_aton', 'ine
         'json_append', 'json_member_of', 'utc_timestamp', 'json_value', 'json_query',
         'json_schema_valid', 'json_schema_validation_report',
         # the collections of OceanBase (ObCollections.v and the tables of its groups, docs/COLLECTIONS.md)
-        'array'}
+        'array', 'element_at', 'cardinality', 'array_length', 'array_to_string', 'string_to_array', 'array_range',
+        'array_append', 'array_prepend', 'array_concat', 'array_slice'}
 ALIAS = {'ucase': 'upper', 'lcase': 'lower', 'character_length': 'char_length'}
 
 
@@ -2073,6 +2074,9 @@ class Tr:
                      'jsonb': 'cast_jsonb', 'bpchar': 'cast_string', 'name': 'cast_string'}.get(ty, f)
             if ENGINE == 'sqlite':
                 f = {'real': 'cast_real', 'float': 'cast_real', 'double': 'cast_real'}.get(ty, f)
+            if DIALECT == 'OceanBaseMySQL' and ty == 'float':
+                # a FLOAT (binary32) of OceanBase, written with 6 significant digits (ObCollBuild.v)
+                f = 'cast_float'
             if f is None:
                 raise Skip('cast type ' + ty)
             return '(fn "%s" [%s])' % (f, self.ex(e[2]))
@@ -3022,6 +3026,44 @@ AUTO_INC = {}
 NOT_NULL = {}
 
 
+def coll_column_type(p, ty):
+    """the type of an array column of OceanBase as DESC writes it (INT[], ARRAY(INT), ARRAY<INT>, VARCHAR(10)[],
+    INT[][]), after its first word [ty], the tokens consumed; None for another type (nothing consumed)"""
+    names = {'int': 'INT', 'integer': 'INT', 'bigint': 'BIGINT', 'smallint': 'SMALLINT', 'tinyint': 'TINYINT',
+             'mediumint': 'MEDIUMINT', 'double': 'DOUBLE', 'float': 'FLOAT', 'varchar': 'VARCHAR', 'char': 'VARCHAR'}
+    start = p.i
+
+    def base(t):
+        if t == 'array' and (p.op('(') or p.op('<')):
+            close = ')' if p.op('(') else '>'
+            p.i += 1
+            inner = base(p.ident().lower())
+            if inner is None or not p.eat_op(close):
+                return None
+            return 'ARRAY(%s)' % inner
+        if t not in names:
+            return None
+        n = names[t]
+        if t in ('varchar', 'char') and p.op('(') and p.peek(1)[0] == 'num' and p.peek(2) == ('op', ')'):
+            n = 'VARCHAR(%s)' % p.peek(1)[1]
+            p.i += 3
+        elif t in ('varchar', 'char'):
+            return None
+        return n
+
+    t = base(ty)
+    depth = 0
+    while t is not None and p.op('[') and p.peek(1) == ('op', ']'):
+        p.i += 2
+        depth += 1
+    if t is None or (depth == 0 and not t.startswith('ARRAY(')):
+        p.i = start
+        return None
+    for _ in range(depth):
+        t = 'ARRAY(%s)' % t
+    return t
+
+
 def parse_create(toks):
     p = P(toks)
     p.need_kw('create')
@@ -3062,6 +3104,11 @@ def parse_create(toks):
             cname = p.ident()
             ty = p.ident().lower()
             width = None
+            if DIALECT == 'OceanBaseMySQL':
+                coll = coll_column_type(p, ty)
+                if coll is not None:
+                    # an array column of OceanBase (ObCollBuild.v): its values are given by their text
+                    ty, width = 'array', ('coll', coll)
             if ty in STR_TYPES and p.op('(') and p.peek(1)[0] == 'num':
                 width = int(p.peek(1)[1])
                 if ty == 'char':
@@ -3089,7 +3136,9 @@ def parse_create(toks):
                         depth -= 1
                         if depth == 0:
                             break
-            if ty in ('date', 'datetime', 'timestamp', 'time') and ENGINE != 'sqlite':
+            if ty == 'array':
+                kind = 'S'
+            elif ty in ('date', 'datetime', 'timestamp', 'time') and ENGINE != 'sqlite':
                 kind = 'Z'
                 width = ('tmp', ty, fsp)
             elif ty in NUM_TYPES:
@@ -3176,6 +3225,13 @@ def conv_value(lit, kind, limit=None):
         raise Skip('truncation')
     if lit[0] == 'num' and isinstance(limit, tuple) and limit[0] not in ('dec', 'flt', 'uns', 'pgint', 'char', 'tmp') and '.' not in lit[1] and 'e' not in lit[1].lower() and not (limit[0] <= int(lit[1]) <= limit[1]):
         raise Skip('out of range')
+    if isinstance(limit, tuple) and limit[0] == 'coll':
+        # an array column of OceanBase: the text converted by the model (ObCollections.ob_coll_of_text)
+        if lit[0] == 'null':
+            return '(NullValues.Value_A None)'
+        if lit[0] == 'str':
+            return '(ObCollections.ob_coll_of_text %s %s)' % (coq_str(limit[1]), coq_str(lit[1]))
+        raise Skip('number into array column')
     if lit[0] == 'null':
         return {'Z': 'NullZ', 'S': 'NullS', 'Q': 'NullQ'}[kind]
     if kind == 'S':

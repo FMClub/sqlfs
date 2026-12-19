@@ -264,7 +264,7 @@ Definition upper_s (s : string) : string := match Collation.upper_utf8 s with So
     [ob_map_type.cpp] of [deps/oblib/src/lib/udt], tag [v4.4.2_CE_BP1]): an array is [[e1,e2]], a map
     [{k1:v1,k2:v2}], without spaces; a NULL element is [NULL]; a string element is between double quotes,
     where only a double quote is escaped, by a backslash; a number is written as the dialect writes it alone
-    ([ob_gcvt] for the doubles and the floats, as at the top level).
+    ([ob_gcvt] for the doubles; a float with 6 significant digits, [ob_flt_text]), as at the top level.
     Checked on OceanBase CE 4.4.2.1 (docs/COLLECTIONS.md). *)
 Definition coll_quote (s : string) : string :=
   String "034"%char (string_of_list_ascii
@@ -285,13 +285,45 @@ Fixpoint map_entries_text (ks vs : list string) : list string :=
 
 Definition map_text_of (ks vs : list string) : string := "{" ++ String.concat "," (map_entries_text ks vs) ++ "}".
 
+(** The text of a [FLOAT] (binary32) of OceanBase: [ob_gcvt] with [OB_GCVT_ARG_FLOAT] ([ob_dtoa.cc], tag
+    [v4.4.2_CE_BP1]) asks [dtoa] (mode 4) for at most [FLT_DIG] = 6 significant digits of the float widened to a
+    double, then lays them out as [my_gcvt] does ([my_text]): [CAST(16777217 AS FLOAT)] is [16777200],
+    [CAST(123456789 AS FLOAT)] is [123457000], [CAST('1e20' AS FLOAT)] is [1e20]. OceanBase writes a [FLOAT] so at
+    the top level and in an array (checked on OceanBase CE 4.4.2.1, docs/COLLECTIONS.md); MySQL 8 writes the
+    shortest text. [None] for a value which is not a binary32 float without fixed decimals. *)
+Definition ob_flt_text (v : value) : option string :=
+  match v with
+  | Value_F (Some (x, k)) =>
+    if Nat.odd k && match fdec v with None => true | Some _ => false end then
+      match special_of_tag (Nat.div (Nat.modulo k 10) 2) with
+      | F_Finite =>
+        if Qc_eq_bool x (Qc_of_Z 0) then Some "0"
+        else
+          let (dd0, e0) := digits_round (Z.abs (Qnum x)) (Zpos (Qden x)) 6 in
+          let (dd, e) := strip_zeros dd0 e0 in
+          let ds := string_of_Z dd in
+          let len := Z.of_nat (String.length ds) in
+          let decpt := (e + len)%Z in
+          Some ((if (Qnum x <? 0)%Z then "-" else "") ++
+                if ((-14 <=? decpt) && ((decpt <=? 15) || (decpt <? len)))%Z then fixed_text ds decpt
+                else mantissa_text ds ++ "e" ++ exp_text 0 false (decpt - 1))
+      | F_NegZero => Some "-0"
+      | _ => None
+      end
+    else None
+  | _ => None
+  end.
+
 (** The text of a value, as the dialects which convert implicitly write it. *)
 Fixpoint text_of (v : value) : option string :=
   match v with
   | Value_A (Some (t, l)) =>
     let elems := map (fun e => match e with
                                | Value_string (Some s) => coll_quote s
-                               | _ => match text_of e with Some x => x | None => "NULL" end
+                               | _ => match ob_flt_text e with
+                                      | Some x => x
+                                      | None => match text_of e with Some x => x | None => "NULL" end
+                                      end
                                end) in
     if coll_is_map t then
       match l with
