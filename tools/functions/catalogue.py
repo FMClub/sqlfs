@@ -379,8 +379,9 @@ REASONS['OceanBaseMySQL'] = [
     (r'^to_pinyin$', 'excluded',
      'needs the pinyin dictionary of the server (ob_expr_to_pinyin_tab.cpp, some 20,000 characters): the model has '
      'no table of the Chinese characters'),
-    (r'^(array|map|element_at|cardinality$|string_to_array$)', 'planned',
-     'array and map types of OceanBase 4.3: not modelled yet'),
+    (r'^(array|map|element_at|cardinality$|string_to_array$)', 'excluded',
+     'type not modelled: the array and map types of OceanBase 4.3 (the values of the model have no array or map '
+     'kind, as for the vectors)'),
 ] + MY_FAMILY
 REASONS['OceanBaseOracle'] = MY_FAMILY + [
     (r'^(acos|asin|atan|atan2|cos|cosh|exp|ln|log|sin|sinh|sqrt|tan|tanh|remainder|power)$', 'planned',
