@@ -1332,6 +1332,76 @@ class P:
                         rest.append(self.expr())
                     self.need_op(')')
                     return ('call', lname, [('str', unit)] + rest, False, False)
+                # JSON_VALUE (doc, path [RETURNING type] [{NULL | ERROR | DEFAULT e} ON EMPTY] [... ON ERROR]) and
+                # JSON_QUERY (doc, path RETURNING JSON [TRUNCATE] [PRETTY] [ASCII] [WITH[OUT] [CONDITIONAL |
+                # UNCONDITIONAL] [ARRAY] WRAPPER] [{NULL | ERROR | EMPTY [ARRAY | OBJECT]} ON EMPTY] [... ON ERROR]
+                # [... ON MISMATCH]) of the MySQL mode of OceanBase: the clauses become arguments (strings, and the
+                # default values)
+                if ENGINE == 'mysql' and lname in ('json_value', 'json_query'):
+                    doc = self.expr()
+                    self.need_op(',')
+                    path = self.expr()
+                    ret, wrapper, flags = '', '', []
+                    on = {'empty': ('', ('null',)), 'error': ('', ('null',))}
+                    words, default = [], ('null',)
+                    while not self.op(')'):
+                        t = self.peek()
+                        if t[0] not in ('id', 'kw'):
+                            raise Skip('json clause')
+                        w = t[1].upper()
+                        self.i += 1
+                        if w == 'RETURNING':
+                            t = self.peek()
+                            if t[0] not in ('id', 'kw'):
+                                raise Skip('json clause')
+                            ret = t[1].upper()
+                            self.i += 1
+                            if self.kw('integer', 'int', 'precision'):
+                                self.i += 1
+                            if self.eat_op('('):
+                                inner = []
+                                while not self.op(')'):
+                                    if self.peek()[0] == 'eof':
+                                        raise Skip('json clause')
+                                    inner.append(str(self.peek()[1]))
+                                    self.i += 1
+                                self.i += 1
+                                ret += '(' + ''.join(inner) + ')'
+                        elif w == 'DEFAULT':
+                            default = self.e_bitor()
+                            words = ['DEFAULT']
+                        elif w == 'ON':
+                            which = self.peek()[1].lower() if self.peek()[0] in ('id', 'kw') else ''
+                            self.i += 1
+                            if which in on:
+                                on[which] = (' '.join(words), default)
+                            elif which != 'mismatch':
+                                raise Skip('json clause')
+                            words, default = [], ('null',)
+                        elif w in ('WITH', 'WITHOUT'):
+                            ws = [w]
+                            while not self.kw('wrapper'):
+                                if self.peek()[0] not in ('id', 'kw'):
+                                    raise Skip('json clause')
+                                ws.append(self.peek()[1].upper())
+                                self.i += 1
+                            self.i += 1
+                            wrapper = 'WITHOUT' if w == 'WITHOUT' else \
+                                ('CONDITIONAL' if 'CONDITIONAL' in ws else 'WITH')
+                        elif w in ('PRETTY', 'ASCII'):
+                            flags.append(w)
+                        elif w == 'TRUNCATE':
+                            pass
+                        elif w in ('NULL', 'ERROR', 'EMPTY', 'ARRAY', 'OBJECT'):
+                            words.append(w)
+                        else:
+                            raise Skip('json clause')
+                    self.need_op(')')
+                    args = [doc, path, ('str', ret), ('str', on['empty'][0]), on['empty'][1],
+                            ('str', on['error'][0]), on['error'][1]]
+                    if lname == 'json_query':
+                        args += [('str', wrapper), ('str', ' '.join(flags))]
+                    return ('call', lname, args, False, False)
                 if lname == 'position':
                     a = self.e_bitor()
                     self.need_kw('in')
@@ -1882,7 +1952,7 @@ FUNS = {'date_add', 'date_sub', 'bin', 'oct', 'conv', 'crc32', 'inet_aton', 'ine
         # functions of OceanBase's MySQL mode (OceanBase.v, ob_my_funs)
         'lnnvl', 'ora_decode', 'ora_trunc', 'pad', 'int2ip', 'ip2int', 'url_encode', 'url_decode', 'get_format',
         'timestampadd', 'to_seconds', 'yearweek', 'time_to_usec', 'usec_to_time', 'format_bytes', 'format_pico_time',
-        'json_append', 'json_member_of', 'utc_timestamp'}
+        'json_append', 'json_member_of', 'utc_timestamp', 'json_value', 'json_query'}
 ALIAS = {'ucase': 'upper', 'lcase': 'lower', 'character_length': 'char_length'}
 
 

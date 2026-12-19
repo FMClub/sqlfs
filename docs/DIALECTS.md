@@ -347,6 +347,12 @@ in `tools/spec/oceanbase/` (`probe.py`; outputs in `tools/spec/oceanbase/4.4.2.1
   `ObDFMFlag::PATTERN` on dates, datetimes and times, literals in double quotes, `FM`, the errors of `FF7`, the time-zone
   elements, `YEAR` and of a result longer than 100 characters); the model (`nfm_to_char`, `dfm_to_char` of
   `OceanBase.v`) gives every answer.
+- **`JSON_VALUE` and `JSON_QUERY` (2026-12-19).** 30 more queries on the same server cover the clauses `RETURNING`,
+  `ON EMPTY`, `ON ERROR` and the wrappers, the conversions to `SIGNED`, `UNSIGNED`, `DECIMAL(p,s)`, `DOUBLE` and
+  `CHAR(n)`, and how the server keeps the numbers of a document (an integer of the 64-bit ranges as it is, any other
+  number as a double: `1.50` is `1.5`, `1e2` is `100.0`); the model (`ob_json_value`, `ob_json_query`, `ob_jnorm` of
+  `OceanBase.v`) gives every answer. The returned types `FLOAT`, `DATE`, `DATETIME`, `TIME`, `YEAR` and `BINARY` are not
+  modelled.
 - The run found one error of the MySQL family kernel, corrected in `MySQL.v` (`my_z_arg`): an integer argument given
   as a string is the integer it starts with, not its rounded value (`CAST('12.5' AS SIGNED)` and `repeat('x', '2.6')`
   give 12 and `'xx'`; the same on MySQL 8.4.13, MariaDB 12.0.2 and TiDB 8.5.3, run on the same day).

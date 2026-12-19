@@ -1229,6 +1229,191 @@ Definition ob_to_char (concat : list value -> value) (l : list value) : value :=
   | _ => Value_Err "wrong number of arguments"
   end.
 
+
+(** ** [JSON_VALUE] and [JSON_QUERY] of the MySQL mode ([ob_expr_json_value.cpp], [ob_expr_json_query.cpp])
+
+    The translator gives the clauses as arguments: [JSON_VALUE (doc, path, returning, on_empty, empty_default,
+    on_error, error_default)] and [JSON_QUERY (doc, path, returning, on_empty, _, on_error, _, wrapper, flags)],
+    where a clause is [""] when it is absent. An invalid document, several values without a wrapper, and a
+    value which does not convert to the returned type are errors which [ON ERROR] handles (NULL by default); an
+    invalid path is always an error, and so is [ERROR ON EMPTY] when nothing is found. *)
+
+(** a string of digits with an optional sign *)
+Definition ob_int_text (s : string) : option Z :=
+  let l := chars s in
+  let '(neg, ds) := match l with "-"%char :: r => (true, r) | "+"%char :: r => (false, r) | _ => (false, l) end in
+  if negb (forallb ascii_is_digit ds) || Nat.eqb (List.length ds) 0 then None else
+  let z := fold_left (fun acc c => acc * 10 + (Z.of_nat (nat_of_ascii c) - 48)) ds 0 in
+  Some (if neg then - z else z).
+
+(** a decimal number with an optional sign and point, without exponent *)
+Definition ob_dec_text (s : string) : option Qc :=
+  let l := chars s in
+  let body := match l with "-"%char :: r | "+"%char :: r => r | _ => l end in
+  if negb (forallb (fun c => ascii_is_digit c || Ascii.eqb c "."%char) body)
+     || Nat.ltb 1 (List.length (filter (fun c => Ascii.eqb c "."%char) body))
+     || negb (existsb ascii_is_digit body) then None
+  else let (n, ok) := parse_number s in if ok then Some (Qc_of_num n) else None.
+
+(** the value of a JSON number *)
+Definition jnum_q (t : string) : option Qc :=
+  let (n, ok) := parse_number t in if ok then Some (Qc_of_num n) else None.
+
+(** [p] and [s] of [DECIMAL(p,s)], [DECIMAL(p)], [DECIMAL] *)
+Definition ob_dec_spec (t : string) : option (Z * Z) :=
+  let inner := substring 8 (String.length t - 9) t in
+  if String.eqb t "DECIMAL" then Some (10, 0) else
+  match index 0 "," inner with
+  | Some i => match ob_int_text (substring 0 i inner), ob_int_text (substring (S i) (String.length inner - S i) inner) with
+              | Some p, Some s => Some (p, s) | _, _ => None end
+  | None => match ob_int_text inner with Some p => Some (p, 0) | None => None end
+  end.
+
+(** the text of the double nearest to a JSON number *)
+Definition ob_jdbl (t : string) : string :=
+  let (n, _) := parse_number t in
+  match text_of (my_double (value_of_num n)) with
+  | Some u => if existsb (fun c => Ascii.eqb c "."%char || Ascii.eqb c "e"%char) (chars u) then u else u ++ ".0"
+  | None => t
+  end%string.
+
+(** the numbers of a document as the server keeps them ([ob_json_parse.cpp], [print_double] of
+    [ob_json_base.cpp]): an integer in the range of [BIGINT] or [BIGINT UNSIGNED] as it is, any other number as a
+    double, printed as the server prints a double, with [".0"] when it has neither a point nor an exponent
+    ([1.50] is [1.5], [1e2] is [100.0], [1e15] is [1e15]) *)
+Definition ob_jnum (t : string) : json :=
+  match ob_int_text t with
+  | Some z => if (z <? -9223372036854775808) || (z >? 18446744073709551615) then JNum (ob_jdbl t) else JNum t
+  | None => JNum (ob_jdbl t)
+  end.
+
+Fixpoint ob_jnorm (j : json) : json :=
+  match j with
+  | JNum t => ob_jnum t
+  | JArr l => JArr (map ob_jnorm l)
+  | JObj l => JObj (map (fun kv => (fst kv, ob_jnorm (snd kv))) l)
+  | _ => j
+  end.
+
+(** the conversion of the value found to the returned type; [None] is an error, [Some None] a type which is not
+    modelled *)
+Definition ob_json_cast (ret : string) (j : json) : option value :=
+  let text := my_json_unquote (VJ 0 (ob_jnorm j)) in
+  let num := match j with
+             | JNum t => jnum_q t
+             | JBool b => Some (Qc_of_Z (if b then 1 else 0))
+             | _ => None end in
+  let int_of (unsigned : bool) :=
+      let z := match j with
+               | JStr s => ob_int_text s
+               | JNum t => match ob_int_text t, num with
+                           | Some z, _ => Some z
+                           | None, Some q => Some (qc_half_even (dbl (this q)))
+                           | None, None => None end
+               | _ => match num with Some q => Some (Qc_round q) | None => None end end in
+      match z with
+      | Some z => if (if unsigned then (z <? 0) || (z >? 18446744073709551615)
+                      else (z <? -9223372036854775808) || (z >? 9223372036854775807)) then None
+                  else Some (Value_Z (Some z))
+      | None => None end in
+  if String.eqb ret "" || String.eqb ret "CHAR" then Some text
+  else if String.eqb ret "JSON" then Some (VJ 0 (ob_jnorm j))
+  else if String.eqb ret "SIGNED" then int_of false
+  else if String.eqb ret "UNSIGNED" then int_of true
+  else if String.eqb ret "DOUBLE" then
+    match j with
+    | JStr s => let (n, ok) := parse_number s in if ok then Some (my_double (value_of_num n)) else None
+    | _ => match num with Some q => Some (my_double (Value_Q (Some q))) | None => None end
+    end
+  else if String.prefix "DECIMAL" ret then
+    match ob_dec_spec ret with
+    | Some (p, s) =>
+      let q := match j with JStr t => ob_dec_text t | _ => num end in
+      match q with
+      | Some q => let r := dec_round q (Z.to_nat s) in
+                  if negb (Qc_lt_bool (qc_abs r) (Qc_of_Z (10 ^ (p - s)))) then None
+                  else Some (VDec r (Z.to_nat p) (Z.to_nat s))
+      | None => None
+      end
+    | None => None
+    end
+  else if String.prefix "CHAR(" ret then
+    match ob_int_text (substring 5 (String.length ret - 6) ret), text with
+    | Some n, Value_string (Some t) => if Z.of_nat (String.length t) >? n then None else Some text
+    | _, _ => None
+    end
+  else Some (Value_Err "JSON_VALUE: this returned type is not modelled").
+
+Definition ob_json_value (l : list value) : value :=
+  match l with
+  | doc :: path :: rt :: em :: ed :: erm :: erd :: nil =>
+    let ret := match text_of rt with Some t => t | None => "" end in
+    let mode (v : value) := match text_of v with Some t => t | None => "" end in
+    let conv (d : value) := if is_null d then Value_string None else
+                            match ob_json_cast ret (my_json_of_value d) with Some v => v | None => Value_Err "Incorrect value" end in
+    let on_error (msg : string) :=
+        if String.eqb (mode erm) "ERROR" then Value_Err msg
+        else if String.eqb (mode erm) "DEFAULT" then conv erd else Value_string None in
+    if is_null path then Value_string None else
+    match my_json_doc doc with
+    | None => on_error "Invalid JSON text in argument."
+    | Some None => Value_string None
+    | Some (Some d) =>
+      match text_of path with
+      | None => Value_string None
+      | Some p =>
+        match my_seek d p with
+        | None => Value_Err "Invalid JSON path expression."
+        | Some (_, nil) =>
+          if String.eqb (mode em) "ERROR" then Value_Err "No value was found by 'json_value' on the specified path."
+          else if String.eqb (mode em) "DEFAULT" then conv ed else Value_string None
+        | Some (_, JNull :: nil) => Value_string None
+        | Some (_, j :: nil) =>
+          match ob_json_cast ret j with Some v => v | None => on_error "Incorrect value" end
+        | Some (_, _) => on_error "More than one value was found by 'json_value' on the specified path."
+        end
+      end
+    end
+  | _ => Value_Err "wrong number of arguments"
+  end.
+
+Definition ob_json_query (l : list value) : value :=
+  match l with
+  | doc :: path :: rt :: em :: _ :: erm :: _ :: wr :: fl :: nil =>
+    let mode (v : value) := match text_of v with Some t => t | None => "" end in
+    let behave (m : string) (msg : string) :=
+        if String.eqb m "ERROR" then Value_Err msg
+        else if String.eqb m "EMPTY" || String.eqb m "EMPTY ARRAY" then VJ 0 (JArr nil)
+        else if String.eqb m "EMPTY OBJECT" then VJ 0 (JObj nil)
+        else Value_J None in
+    if negb (String.eqb (mode rt) "JSON") then Value_Err "invalid data type for return value" else
+    if negb (String.eqb (mode fl) "") then Value_Err "ASCII or PRETTY not supported for non-textual return data type" else
+    if is_null path then Value_J None else
+    match my_json_doc doc with
+    | None => behave (mode erm) "Invalid JSON text in argument."
+    | Some None => Value_J None
+    | Some (Some d) =>
+      match text_of path with
+      | None => Value_J None
+      | Some p =>
+        match my_seek d p with
+        | None => Value_Err "Invalid JSON path expression."
+        | Some (_, nil) => behave (mode em) "JSON_VALUE evaluated to no value"
+        | Some (_, hits) =>
+          let w := mode wr in
+          if String.eqb w "WITH" then VJ 0 (JArr (map ob_jnorm hits))
+          else match hits with
+               | JNull :: nil => Value_J None
+               | j :: nil => VJ 0 (ob_jnorm j)
+               | _ => if String.eqb w "CONDITIONAL" then VJ 0 (JArr (map ob_jnorm hits))
+                      else behave (mode erm) "result cannot be returned without array wrapper"
+               end
+        end
+      end
+    end
+  | _ => Value_Err "wrong number of arguments"
+  end.
+
 Local Open Scope string_scope.
 Local Open Scope Z_scope.
 
@@ -1280,6 +1465,7 @@ Definition ob_my_funs (eq3 : value -> value -> bool3) (base : string -> option (
   :: ("truncate", ob_round true (b "truncate"))
   :: ("nvl", b "ifnull")
   :: ("to_char", ob_to_char (b "concat"))
+  :: ("json_value", ob_json_value) :: ("json_query", ob_json_query)
   :: ("lnnvl", fun l => match l with
                         | v :: nil => Value_Z (Some (match my_truth v with true3 => 0 | _ => 1 end))
                         | _ => Value_Err "Incorrect parameter count in the call to native function 'lnnvl'" end)
