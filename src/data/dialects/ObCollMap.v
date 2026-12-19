@@ -12,7 +12,9 @@
       errors, in the order of the arguments: an odd number of arguments ("Incorrect parameter count"), a key
       which is a collection ("collection type as map key not supported"), a key or a value whose type is not an
       element type ("array element type not supported"), values which mix collections and scalars ("Invalid
-      data type for the operation"); a map as a value is "Not supported feature or function";
+      data type for the operation"); array values are joined level by level ([join_elem]: [map(1, [1], 2,
+      ['x'])] is [{1:["1"],2:["x"]}]; arrays of different depths are "array type mismatch found between
+      definition and data"); a map as a value is "Not supported feature or function";
     - [MAP_KEYS (m)] and [MAP_VALUES (m)] ([ob_expr_map_keys.cpp]): the array of the keys, of the values; NULL
       on NULL; an array is "Invalid data type for the operation", a scalar "Invalid argument";
     - the aggregates which fail on a collection ([ob_coll_agg_error]): [MAX] and [MIN] ("Invalid argument"),
@@ -35,6 +37,7 @@ Definition err_map_key_coll : value := Value_Err "collection type as map key not
 Definition err_not_supported : value := Value_Err "Not supported feature or function".
 Definition err_invalid_arg : value := Value_Err "Invalid argument".
 Definition err_param_count : value := Value_Err "Incorrect parameter count".
+Definition err_array_mismatch : value := Value_Err "array type mismatch found between definition and data".
 
 (** the keys and the values of the arguments of [MAP]; [None] for an odd number of arguments *)
 Fixpoint map_pairs (l : list value) : option (list (value * value)) :=
@@ -106,7 +109,8 @@ Definition ob_map (l : list value) : value :=
                VMap kt vt (map fst sorted) (map snd sorted)
              | None => err_invalid_type
              end
-      | _, _ => err_invalid_type
+      | _, _ => if existsb (fun v => is_coll v && negb (is_null v)) (map snd ps) then err_array_mismatch
+                else err_invalid_type
       end
     end
   end.

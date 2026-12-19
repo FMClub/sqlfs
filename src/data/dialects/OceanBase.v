@@ -1996,7 +1996,9 @@ Definition ob_my_vs (d : vsem) : vsem :=
      vs_window_arg := vs_window_arg d; vs_window_result := vs_window_result d;
      vs_tmp_store := vs_tmp_store d; vs_merge_subquery_items := vs_merge_subquery_items d;
      vs_tmp_dedup := vs_tmp_dedup d;
-     vs_table_fun := vs_table_fun d; vs_of_rat := vs_of_rat d; vs_client := vs_client d |}.
+     vs_table_fun := vs_table_fun d; vs_of_rat := vs_of_rat d;
+     (* a [FLOAT] is written with 6 significant digits ([ob_flt_text]): [CAST(16777217 AS FLOAT)] is [16777200] *)
+     vs_client := fun v => match ob_flt_text v with Some t => Cell_Number t | None => vs_client d v end |}.
 
 Definition OceanBaseMySQL : vsem := ob_my_vs (mysql_vs ob_my_default_session "OceanBase (MySQL mode)" ob_my_supports).
 

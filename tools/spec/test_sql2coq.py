@@ -515,6 +515,23 @@ def minus_per_dialect():
 
 
 @test
+def ob_array_columns():
+    """2026-12-19: the array columns of OceanBase (INT[], ARRAY(INT), ARRAY<BIGINT>, VARCHAR(10)[], INT[][]) are read
+    with the type which DESC writes, and a string inserted into one is converted by the model (ob_coll_of_text);
+    CAST(x AS FLOAT) is a binary32 float (cast_float) in OceanBase only."""
+    text = ("CREATE TABLE t (a INT[], b ARRAY(INT), c ARRAY<BIGINT>, d VARCHAR(10)[], j INT[][], e INT);\n"
+            "INSERT INTO t VALUES ('[1,2]', '[3]', NULL, '[\"x\"]', '[[1]]', 1);\n"
+            "SELECT a, e FROM t;\na\te\n[1,2]\t1\n"
+            "SELECT CAST(1 AS FLOAT);\nx\n1\n")
+    out = translate('OceanBaseMySQL', {'a': text})['a']
+    for t in ('"ARRAY(INT)" "[1,2]"', '"ARRAY(INT)" "[3]"', '"ARRAY(VARCHAR(10))"', '"ARRAY(ARRAY(INT))" "[[1]]"',
+              'NullValues.Value_A None'):
+        assert t in out, (t, out)
+    assert 'cast_float' in out, out
+    assert 'cast_float' not in translate('MySQL', {'a': "SELECT CAST(1 AS FLOAT);\nx\n1\n"})['a']
+
+
+@test
 def json_value_query_clauses():
     """JSON_VALUE and JSON_QUERY: the clauses RETURNING, ON EMPTY, ON ERROR and the wrapper become arguments."""
     out = translate('OceanBaseMySQL', {'a': (

@@ -64,7 +64,30 @@ user `root@test`, no password) and records `4.4.2.1/NAME.result`; `gen_cases.py 
 the cases where the model and the server differ are exactly those of `NAME.known` (statement, tab, reason). The
 translator does not read exponent literals (`1e0`): write `CAST('1e0' AS DOUBLE)`.
 
-The core: `collections-core.test` (22 queries); one difference, the floats (group 1).
+The core: `collections-core.test` (22 queries), no difference (the floats are written as the server writes them
+since group 1).
+
+### What group 1 added to the core
+
+- Element types: a boolean is an `INT` (`array(true)` is `ARRAY(INT)`); two different integer types give `BIGINT`, an
+  unsigned integer beyond it being clamped (`array(18446744073709551615, -1)` is `[9223372036854775807,-1]`).
+- The floats: a `FLOAT` is written with 6 significant digits at the top level (`vs_client` of `OceanBaseMySQL`), in
+  an array and in the text of an element (`ob_flt_text` of `ValueKit.v`, after `ob_gcvt` with `OB_GCVT_ARG_FLOAT`);
+  `CAST(x AS FLOAT)` is a binary32 float (`cast_float`, `sql2coq.py` emits it for OceanBase only).
+- The conversion of a string to an array (`ob_coll_of_text` of `ObCollections.v`): the relaxed JSON parser of the
+  server, then each item converted to the element type (`json_elem`); it gives `'[1,2]' = array(1,2)` (the string
+  takes the type of the array) and the values of an array column (`INSERT` of `'[1,2]'`).
+- `=` of arrays of arrays: their element types are joined level by level (`join_elem`), and `conv_elem` converts an
+  array to an array type of the same depth (`[[1]] = [[1.0]]` is 1, `[[1]] = [1]` an error).
+- Array columns in `sql2coq.py`: `INT[]`, `ARRAY(INT)`, `ARRAY<INT>`, `VARCHAR(10)[]`, `INT[][]` (with the type
+  which `DESC` writes); a string literal inserted into one becomes `ob_coll_of_text "ARRAY(INT)" "..."`.
+- A string element of an array has the binary collation (`element_at(['x'], 1) = 'X'` is 0).
+
+Not modelled: the length of the `VARCHAR` of the type of an array built from strings of known length
+(`array_append([1], 'a')` is an `ARRAY(VARCHAR(20))` on the server, `ARRAY(VARCHAR(262144))` in the model, which
+only `DESC` of a table created from it shows), and the element type of an array of a `TINYINT`, `SMALLINT` or `INT`
+column (the model keeps no width for the integers of the MySQL family: the elements are the same, the type is
+`BIGINT`).
 
 ## The groups
 
@@ -72,9 +95,9 @@ Each group owns its file, its script, its `.known` and its test, so the groups d
 
 | Group | File (table) | Script | Names of the catalogue |
 |---|---|---|---|
-| 1. Constructors, conversions and access | `ObCollBuild.v` (`ob_coll_build_funs`) | `collections-build.test` | `array`, `element_at`, `cardinality`, `array_length`, `array_to_string`, `string_to_array`, `array_range`, `array_append`, `array_prepend`, `array_concat`, `array_slice` |
+| 1. Constructors, conversions and access (done: 89 queries, no difference) | `ObCollBuild.v` (`ob_coll_build_funs`) | `collections-build.test` | `array`, `element_at`, `cardinality`, `array_length`, `array_to_string`, `string_to_array`, `array_range`, `array_append`, `array_prepend`, `array_concat`, `array_slice` (and `reverse` of an array, `CAST(x AS FLOAT)`) |
 | 2. Search, set, aggregate and arithmetic of arrays | `ObCollSet.v` (`ob_coll_set_funs`) | `collections-set.test` | `array_contains`, `array_contains_all`, `array_overlaps`, `array_position`, `array_distinct`, `array_remove`, `array_compact`, `array_sort`, `array_union`, `array_intersect`, `array_except`, `array_sum`, `array_avg`, `array_min`, `array_max`, `array_difference` |
-| 3. Maps (done: 97 cases, one difference left to group 1) | `ObCollMap.v` (`ob_coll_map_funs`) | `collections-map.test` | `map`, `map_keys`, `map_values` |
+| 3. Maps (done: 101 cases, no difference) | `ObCollMap.v` (`ob_coll_map_funs`) | `collections-map.test` | `map`, `map_keys`, `map_values` |
 | 4. Lambdas | `ObCollLambda.v` (`ob_coll_lambda_funs`) | `collections-lambda.test` | `array_map`, `array_filter`, `array_sortby`, `array_first` |
 | 5. Vectors | `ObVector.v` (`ob_vector_funs`) | `collections-vector.test` | `cosine_distance`, `cosine_similarity`, `inner_product`, `inner_product_similarity`, `negative_inner_product`, `l1_distance`, `l2_distance`, `l2_similarity`, `l2_squared`, `vector_dims`, `vector_norm`, `vector_distance`, `vector_similarity` |
 
@@ -96,10 +119,11 @@ What each group also owns, besides its names:
 3. `map(k1, v1, ...)`, map columns, `=`/`!=` of maps (insensitive to the order of the keys), and the statements on
    collections which are errors on the server: `ORDER BY`, `GROUP BY`, `MAX` of a collection ("Invalid data
    type for the operation", "Invalid argument"), the type of a column of `UNION` of arrays (`array(1) UNION
-   array('x')` is `ARRAY(VARCHAR(262144))`). Done (`collections-map.test`, 97 cases with 21 held-out probes):
+   array('x')` is `ARRAY(VARCHAR(262144))`). Done (`collections-map.test`, 101 cases with 21 held-out probes, no difference):
    - `map` sorts its keys (numbers by value, strings byte by byte, NULL first) and keeps the last value of a key;
      `map_keys` and `map_values` give the two arrays; the errors follow the order of `deduce_element_type`;
-     an array of maps is an error (`ob_array`);
+     an array of maps is an error (`ob_array`); the arrays of `ARRAY` and the array values of `MAP` are joined
+     level by level (`join_elem` in `join_elem_type`: `array([1], ['x'])` is `[["1"],["x"]]`);
    - the equality of two maps of different types converts the keys and the values to the type of the two
      (`elems_eq`, `coll_eq` of `ObCollections.v`): `map(1,2) = map('1',2)` is 1;
    - a new field of the dialect of `SqlFull.v`, `key_error : value -> bool`, marks the keys which `ORDER BY`,
@@ -109,12 +133,11 @@ What each group also owns, besides its names:
      (`sql_full_agree2`, `sql_full_agree3`, `sql_full_alg2`, `sql_full_alg3`) assume `key_error` false too;
    - the aggregates of a collection (`ob_coll_agg`), the type of a column of a set operation (`ob_coll_unify`
      in `vs_unify`) and the identity of two collections (`ob_coll_canon` in `vs_canon`: the numbers by value);
-   - map and array columns in `CREATE TABLE` and the `INSERT` of their text (`'{1:"y"}'`, `'[1,2]'`) in
-     `sql2coq.py` (`coll_type`, `coll_value`), for integer and `VARCHAR(n)` elements;
+   - map columns in `CREATE TABLE` and the `INSERT` of their text (`'{1:"y"}'`) in `sql2coq.py` (`coll_type`,
+     `coll_value`), for integer and `VARCHAR(n)` keys and values (the array columns are group 1's);
    - not modelled: the server rejects these statements when it compiles them, so on an empty table too, and
      accepts them on a constant key (`SELECT array(1) ORDER BY 1`); `COUNT(DISTINCT c)` and `c IN (SELECT ...)`
-     of a collection (errors); the values of a map which are arrays of different element types (group 1's
-     join of nested arrays, the one difference of `collections-map.known`).
+     of a collection (errors).
 4. The lambda syntax `(x) -> e`, `(x, y) -> e` in the AST of `SqlFull.v` and in `sql2coq.py`, and its evaluation.
 5. `VECTOR(n)` (elements `FLOAT`, binary32), the conversion of `'[1,2]'` to a vector, the arithmetic of vectors, and
    the distances (doubles: `l2_distance('[1,2]','[3,4]')` is `2.8284271247461903`).

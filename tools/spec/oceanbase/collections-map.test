@@ -105,3 +105,7 @@ SELECT id, sum(id) OVER (PARTITION BY a ORDER BY id) FROM ta;
 SELECT max(a) FROM ta WHERE id > 1;
 SELECT count(a), count(*) FROM ta GROUP BY id;
 SELECT DISTINCT a FROM ta WHERE id > 1;
+SELECT array(array(1), array('x')), array(array(1), array(1.5)), array([1], NULL, [2.5]);
+SELECT array([1], [[1]]);
+SELECT map(1, [1], 2, [[1]]);
+SELECT map(1, [1], 2, ['a', NULL], 3, NULL);

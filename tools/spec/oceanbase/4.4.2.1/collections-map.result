@@ -308,3 +308,13 @@ count(a)	count(*)
 SELECT DISTINCT a FROM ta WHERE id > 1;
 a
 [1,2]
+SELECT array(array(1), array('x')), array(array(1), array(1.5)), array([1], NULL, [2.5]);
+array(array(1), array('x'))	array(array(1), array(1.5))	array([1], NULL, [2.5])
+[["1"],["x"]]	[[1],[1.5]]	[[1],NULL,[2.5]]
+SELECT array([1], [[1]]);
+ERROR 7602: array type mismatch found between definition and data
+SELECT map(1, [1], 2, [[1]]);
+ERROR 7602: array type mismatch found between definition and data
+SELECT map(1, [1], 2, ['a', NULL], 3, NULL);
+map(1, [1], 2, ['a', NULL], 3, NULL)
+{1:["1"],2:["a",NULL],3:NULL}
