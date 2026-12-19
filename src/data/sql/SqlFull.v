@@ -270,6 +270,9 @@ Record dialect : Type :=
       (** a predicate which fails on these arguments (a comparison which the dialect cannot
           perform) *)
       pred_error : predicate -> list value -> bool;
+      (** a key which the dialect cannot sort or group: [ORDER BY], [GROUP BY] and the keys of a window fail
+          on it (OceanBase: a collection, "Invalid data type for the operation") *)
+      key_error : value -> bool;
       (** a scalar subquery which returns several rows: the value of the first row (SQLite)
           rather than an error (the other dialects) *)
       scalar_first_row : bool;
@@ -983,6 +986,10 @@ Definition keep_errors (r all : list tuple) : list tuple :=
   if existsb row_error r then r else r ++ map err_row (filter row_error all).
 
 Definition first_error (l : list value) : option value := find (is_error O) l.
+
+(** a key of a row for [ORDER BY], [GROUP BY] or a window which fails: an error, or a value which the dialect
+    cannot sort or group ([key_error]) *)
+Definition key_fails (v : value) : bool := is_error O v || key_error O v.
 
 (** A row written into a temporary table: each value as [tmp_store] keeps it. A row which [tmp_store]
     keeps is returned as it is. *)
@@ -1987,7 +1994,7 @@ Definition set_groupings (row_vals : tuple -> list value) (univ : list sexpr) (p
     [GROUP BY] is one group (it has aggregates). *)
 Definition grouping_part (g : sgroup) (gkeys row_vals : tuple -> list value) (implicit : bool) (rows : list tuple)
   : list (list tuple * list sexpr) :=
-  let rows := map (fun t => if existsb (is_error O) (gkeys t) then err_row t else t) rows in
+  let rows := map (fun t => if existsb key_fails (gkeys t) then err_row t else t) rows in
   let plain_groups :=
       match g with
       | G_Fine => if implicit then rows :: nil else map (fun t => t :: nil) rows
@@ -2173,7 +2180,7 @@ with eval_squery (ce : cte_env) (env : senv) (q : squery) {struct q} : list tupl
                         | None => eval_sexpr ce (snd x) e
                         end
                       end) lo in
-    let rows := map (fun x => if existsb (is_error O) (keys x) then (err_row (fst x), snd x) else x) rows in
+    let rows := map (fun x => if existsb key_fails (keys x) then (err_row (fst x), snd x) else x) rows in
     keep_errors (map (@fst _ _) (offset_limit off lim (sort_on (map sorder_spec lo) keys rows)))
                 (map (@fst _ _) rows)
   | SQ_Fetch q lo off ties percent n =>
@@ -2191,7 +2198,7 @@ with eval_squery (ce : cte_env) (env : senv) (q : squery) {struct q} : list tupl
                         end
                       end) lo in
     let specs := map sorder_spec lo in
-    let rows := map (fun x => if existsb (is_error O) (keys x) then (err_row (fst x), snd x) else x) rows in
+    let rows := map (fun x => if existsb key_fails (keys x) then (err_row (fst x), snd x) else x) rows in
     let sorted := sort_on specs keys rows in
     let after := match off with Some k => skipn (N.to_nat k) sorted | None => sorted end in
     let count := if percent
@@ -2243,7 +2250,7 @@ with eval_squery (ce : cte_env) (env : senv) (q : squery) {struct q} : list tupl
                         end) f in
                  fun rows =>
                    eval_window part (map sorder_spec lo) keys a f'
-                     (map (fun t => if existsb (is_error O) (part t ++ keys t) then err_row t else t) rows)
+                     (map (fun t => if existsb key_fails (part t ++ keys t) then err_row t else t) rows)
                end) lw in
     fold_left (fun rows w => w rows) compiled (eval_squery ce env q)
   | SQ_With r q1 q2 =>

@@ -74,7 +74,7 @@ Each group owns its file, its script, its `.known` and its test, so the groups d
 |---|---|---|---|
 | 1. Constructors, conversions and access | `ObCollBuild.v` (`ob_coll_build_funs`) | `collections-build.test` | `array`, `element_at`, `cardinality`, `array_length`, `array_to_string`, `string_to_array`, `array_range`, `array_append`, `array_prepend`, `array_concat`, `array_slice` |
 | 2. Search, set, aggregate and arithmetic of arrays | `ObCollSet.v` (`ob_coll_set_funs`) | `collections-set.test` | `array_contains`, `array_contains_all`, `array_overlaps`, `array_position`, `array_distinct`, `array_remove`, `array_compact`, `array_sort`, `array_union`, `array_intersect`, `array_except`, `array_sum`, `array_avg`, `array_min`, `array_max`, `array_difference` |
-| 3. Maps | `ObCollMap.v` (`ob_coll_map_funs`) | `collections-map.test` | `map`, `map_keys`, `map_values` |
+| 3. Maps (done: 97 cases, one difference left to group 1) | `ObCollMap.v` (`ob_coll_map_funs`) | `collections-map.test` | `map`, `map_keys`, `map_values` |
 | 4. Lambdas | `ObCollLambda.v` (`ob_coll_lambda_funs`) | `collections-lambda.test` | `array_map`, `array_filter`, `array_sortby`, `array_first` |
 | 5. Vectors | `ObVector.v` (`ob_vector_funs`) | `collections-vector.test` | `cosine_distance`, `cosine_similarity`, `inner_product`, `inner_product_similarity`, `negative_inner_product`, `l1_distance`, `l2_distance`, `l2_similarity`, `l2_squared`, `vector_dims`, `vector_norm`, `vector_distance`, `vector_similarity` |
 
@@ -95,8 +95,26 @@ What each group also owns, besides its names:
    [3,4]` is `[4,6]`).
 3. `map(k1, v1, ...)`, map columns, `=`/`!=` of maps (insensitive to the order of the keys), and the statements on
    collections which are errors on the server: `ORDER BY`, `GROUP BY`, `MAX` of a collection ("Invalid data
-   type for the operation", "Invalid argument"; the model groups and orders them structurally today), the type of a
-   column of `UNION` of arrays (`array(1) UNION array('x')` is `ARRAY(VARCHAR(262144))`).
+   type for the operation", "Invalid argument"), the type of a column of `UNION` of arrays (`array(1) UNION
+   array('x')` is `ARRAY(VARCHAR(262144))`). Done (`collections-map.test`, 97 cases with 21 held-out probes):
+   - `map` sorts its keys (numbers by value, strings byte by byte, NULL first) and keeps the last value of a key;
+     `map_keys` and `map_values` give the two arrays; the errors follow the order of `deduce_element_type`;
+     an array of maps is an error (`ob_array`);
+   - the equality of two maps of different types converts the keys and the values to the type of the two
+     (`elems_eq`, `coll_eq` of `ObCollections.v`): `map(1,2) = map('1',2)` is 1;
+   - a new field of the dialect of `SqlFull.v`, `key_error : value -> bool`, marks the keys which `ORDER BY`,
+     `GROUP BY` and the windows cannot sort or group (`key_fails`; the rows with such a key fail, like those
+     with an error); `dialect_of` takes it from `vs_pred_error d "sort key" [v]`, which is false for every
+     dialect but OceanBase's (`ob_sort_key_error`); the theorems which assume a dialect without errors
+     (`sql_full_agree2`, `sql_full_agree3`, `sql_full_alg2`, `sql_full_alg3`) assume `key_error` false too;
+   - the aggregates of a collection (`ob_coll_agg`), the type of a column of a set operation (`ob_coll_unify`
+     in `vs_unify`) and the identity of two collections (`ob_coll_canon` in `vs_canon`: the numbers by value);
+   - map and array columns in `CREATE TABLE` and the `INSERT` of their text (`'{1:"y"}'`, `'[1,2]'`) in
+     `sql2coq.py` (`coll_type`, `coll_value`), for integer and `VARCHAR(n)` elements;
+   - not modelled: the server rejects these statements when it compiles them, so on an empty table too, and
+     accepts them on a constant key (`SELECT array(1) ORDER BY 1`); `COUNT(DISTINCT c)` and `c IN (SELECT ...)`
+     of a collection (errors); the values of a map which are arrays of different element types (group 1's
+     join of nested arrays, the one difference of `collections-map.known`).
 4. The lambda syntax `(x) -> e`, `(x, y) -> e` in the AST of `SqlFull.v` and in `sql2coq.py`, and its evaluation.
 5. `VECTOR(n)` (elements `FLOAT`, binary32), the conversion of `'[1,2]'` to a vector, the arithmetic of vectors, and
    the distances (doubles: `l2_distance('[1,2]','[3,4]')` is `2.8284271247461903`).

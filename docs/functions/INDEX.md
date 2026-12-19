@@ -59,7 +59,7 @@ Every name of the tables of functions, predicates and aggregates, the files whic
 | `array_reverse` | PostgreSQL.v | closeout.md |
 | `array_to_string` | PostgreSQL.v | json_arrays.md |
 | `array_upper` | PostgreSQL.v | json_arrays.md |
-| `ascii` | MySQL.v, OceanBase.v, PostgreSQL.v | strings.md |
+| `ascii` | MySQL.v, OceanBase.v, PostgreSQL.v | oceanbase.md |
 | `asin` | ValueKit.v, Values.v | math.md |
 | `atan` | ValueKit.v, Values.v | math.md |
 | `atan2` | ValueKit.v, Values.v | math.md |
@@ -99,7 +99,7 @@ Every name of the tables of functions, predicates and aggregates, the files whic
 | `ceil` | MySQL.v, OceanBase.v, ValueKit.v, Values.v | math.md |
 | `ceiling` | MySQL.v, ValueKit.v, Values.v | math.md |
 | `changes` | SystemFuns.v | system.md |
-| `char` | MySQL.v, SQLite.v | strings.md |
+| `char` | MySQL.v, SQLite.v | oceanbase.md |
 | `char_length` | MySQL.v, Values.v | core.md |
 | `character_length` | MySQL.v, PostgreSQL.v | closeout.md |
 | `chr` | OceanBase.v, PostgreSQL.v | strings.md |
@@ -234,9 +234,12 @@ Every name of the tables of functions, predicates and aggregates, the files whic
 | `json_overlaps` | MySQL.v | json_arrays.md |
 | `json_patch` | SQLite.v | json_arrays.md |
 | `json_pretty` | MySQL.v | json_arrays.md |
+| `json_query` | OceanBase.v | oceanbase.md |
 | `json_quote` | MySQL.v, SQLite.v | json_arrays.md |
 | `json_remove` | MySQL.v, SQLite.v | json_arrays.md |
 | `json_replace` | MySQL.v, SQLite.v | json_arrays.md |
+| `json_schema_valid` | OceanBase.v | oceanbase.md |
+| `json_schema_validation_report` | OceanBase.v | oceanbase.md |
 | `json_search` | MySQL.v | json_arrays.md |
 | `json_set` | MySQL.v, SQLite.v | json_arrays.md |
 | `json_strip_nulls` | PostgreSQL.v | json_arrays.md |
@@ -244,6 +247,7 @@ Every name of the tables of functions, predicates and aggregates, the files whic
 | `json_typeof` | Values.v | core.md |
 | `json_unquote` | MySQL.v | core.md |
 | `json_valid` | MySQL.v, SQLite.v | core.md |
+| `json_value` | OceanBase.v | oceanbase.md |
 | `jsonb_agg` | PostgreSQL.v | aggregates.md |
 | `jsonb_array_length` | Values.v | core.md |
 | `jsonb_build_array` | Values.v | core.md |
@@ -290,6 +294,9 @@ Every name of the tables of functions, predicates and aggregates, the files whic
 | `make_timestamp` | PostgreSQL.v | datetime.md |
 | `makedate` | MySQL.v | datetime.md |
 | `maketime` | MySQL.v | datetime.md |
+| `map` | ObCollMap.v | oceanbase.md |
+| `map_keys` | ObCollMap.v | oceanbase.md |
+| `map_values` | ObCollMap.v | oceanbase.md |
 | `max` | SQLite.v | aggregates.md |
 | `max_scalar` | SQLite.v | core.md |
 | `md5` | MySQL.v, PostgreSQL.v | strings.md |
@@ -381,7 +388,7 @@ Every name of the tables of functions, predicates and aggregates, the files whic
 | `rpad` | MySQL.v, OceanBase.v, PostgreSQL.v | strings.md |
 | `rtrim` | MySQL.v, OceanBase.v, PostgreSQL.v, SQLite.v, Values.v | core.md |
 | `scale` | PostgreSQL.v | closeout.md |
-| `schema` | SystemFuns.v | system.md |
+| `schema` | SystemFuns.v | oceanbase.md |
 | `sec_to_time` | MySQL.v | datetime.md |
 | `second` | MySQL.v | core.md |
 | `session_user` | SystemFuns.v | system.md |

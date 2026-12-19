@@ -575,16 +575,16 @@ Qed.
 
 Lemma rollup_key_errors :
   forall ce env l t,
-    existsb (is_error O) (gkeys_of ORN O basesort instance ce env (G_Sets (rollup_sets l)) t) =
-    existsb (is_error O) (gkeys_of ORN O basesort instance ce env (G_Rollup l) t).
+    existsb (key_fails O) (gkeys_of ORN O basesort instance ce env (G_Sets (rollup_sets l)) t) =
+    existsb (key_fails O) (gkeys_of ORN O basesort instance ce env (G_Rollup l) t).
 Proof.
 intros ce env l t; rewrite gkeys_sets; destruct (concat_rollup l) as [rest [E R]]; rewrite E.
 change (gkeys_of ORN O basesort instance ce env (G_Rollup l) t) with (map (fun e => ev ce env e t) l).
 rewrite map_app, existsb_app.
-case_eq (existsb (is_error O) (map (fun e => ev ce env e t) l)); intro K; [reflexivity | ].
-simpl; case_eq (existsb (is_error O) (map (fun e => ev ce env e t) rest)); intro K'; [ | reflexivity].
+case_eq (existsb (key_fails O) (map (fun e => ev ce env e t) l)); intro K; [reflexivity | ].
+simpl; case_eq (existsb (key_fails O) (map (fun e => ev ce env e t) rest)); intro K'; [ | reflexivity].
 apply existsb_exists in K'; destruct K' as [v [Iv Ev]]; apply in_map_iff in Iv; destruct Iv as [y [Ey Iy]].
-assert (K'' : existsb (is_error O) (map (fun e => ev ce env e t) l) = true).
+assert (K'' : existsb (key_fails O) (map (fun e => ev ce env e t) l) = true).
 { apply existsb_exists; exists v; split; [ | exact Ev].
   rewrite <- Ey; apply (in_map (fun e => ev ce env e t)); apply R; exact Iy. }
 rewrite K'' in K; discriminate K.

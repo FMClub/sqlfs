@@ -1,0 +1,1 @@
+SELECT map(1, array(1), 2, array('x'));	the values of a map which are arrays of different element types take the type of the two (ARRAY(VARCHAR(262144)) here), as the nested arrays of ARRAY do (array(array(1), array('x')) is [["1"],["x"]]): the join of nested array types is the refinement of the constructor of group 1 (join_elem_type), which this map takes when it lands

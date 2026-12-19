@@ -62,7 +62,8 @@ Record vsem : Type :=
       (** a scalar subquery with several rows gives the value of its first row (SQLite) *)
       vs_scalar_first : bool;
       (** the predicates which fail on some arguments (Oracle: [ORA-01722] when a string which is not a
-          number is compared with a number) *)
+          number is compared with a number); the name ["sort key"] stands for the keys of a row which the
+          dialect cannot sort or group ([key_error] of [SqlFull.v]: a collection of OceanBase) *)
       vs_pred_error : string -> list value -> bool;
       (** the value of a literal *)
       vs_const : value -> value;
@@ -196,6 +197,7 @@ Definition dialect_of (d : vsem) : dialect (TD d) :=
              NullValues.is_err NullValues.Value_Err (Attr_string "#error")
              NullValues.is_lazy_symbol 
              (fun p l => match p with Values.Predicate s => vs_pred_error d s l end)
+             (fun v => vs_pred_error d "sort key"%string (v :: nil))
              (vs_scalar_first d)
              (vs_const d)
              (vs_truth_error d)

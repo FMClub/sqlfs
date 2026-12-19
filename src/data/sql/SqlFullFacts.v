@@ -214,7 +214,7 @@ Lemma eval_order_unfold :
                         | None => eval_sexpr ce (snd x) e
                         end
                       end) lo in
-    let rows := map (fun x => if existsb (is_error O) (keys x) then (err_row O (fst x), snd x) else x) rows in
+    let rows := map (fun x => if existsb (key_fails O) (keys x) then (err_row O (fst x), snd x) else x) rows in
     keep_errors O (map (@fst _ _) (offset_limit off lim (sort_on O (map (@sorder_spec _ _) lo) keys rows)))
                 (map (@fst _ _) rows).
 Proof.
@@ -228,7 +228,7 @@ Proof.
 intros ce env q; rewrite eval_order_unfold; cbv zeta; unfold offset_limit.
 simpl map at 2; rewrite sort_on_nil.
 rewrite (map_ext (fun x : tuple * senv T relname => 
-                    if existsb (is_error O) (map (fun o => match o with O_By e _ _ => match is_output_col (fst x) e with Some v => v | None => eval_sexpr ce (snd x) e end end) nil) 
+                    if existsb (key_fails O) (map (fun o => match o with O_By e _ _ => match is_output_col (fst x) e with Some v => v | None => eval_sexpr ce (snd x) e end end) nil) 
                     then (err_row O (fst x), snd x) else x) (fun x => x)); [ | intros; apply refl_equal].
 rewrite map_id, keep_errors_self.
 - destruct q; try (rewrite map_map; simpl; apply map_id; intros; apply refl_equal).

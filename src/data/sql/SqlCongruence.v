@@ -34,7 +34,7 @@ Definition with_interp (O1 : dialect T)
            (ks : symb -> nat -> bool) (kp : predicate -> bool) (ka : aggregate -> bool) : dialect T :=
   mk_dialect T (is_null O1) (null O1) (truth_of_value O1) (value_of_truth O1) (eq3 O1) (order O1)
              (value_of_Z O1) (rat_of O1) (value_of_rat O1) (canon O1) (nulls_smallest O1)
-             ks kp ka (is_error O1) (error O1) (err_attr O1) (lazy_symbol O1) (pred_error O1)
+             ks kp ka (is_error O1) (error O1) (err_attr O1) (lazy_symbol O1) (pred_error O1) (key_error O1)
              (scalar_first_row O1) (const_of O1) (truth_error O1) (attr_affinity O1) (cmp_coerce O1)
              (unify_column O1) (window_arg O1) (window_result O1) (tmp_store O1) (merge_subquery_items O1) (tmp_dedup O1) tf fi pi ai.
 
@@ -217,7 +217,7 @@ Definition ord_keys (O : dialect T) ce (lo : list (sorder T relname)) (x : tuple
 
 Definition flag_rows (O : dialect T) (keys : tuple T * senv T relname -> list value)
            (rows : list (tuple T * senv T relname)) :=
-  map (fun x => if existsb (is_error O) (keys x) then (err_row O (fst x), snd x) else x) rows.
+  map (fun x => if existsb (key_fails O) (keys x) then (err_row O (fst x), snd x) else x) rows.
 
 Lemma eval_order : forall O ce env q lo off lim,
   eval_squery ORN O basesort instance ce env (SQ_Order q lo off lim) =
@@ -284,7 +284,7 @@ Definition wfun (O : dialect T) ce env (w : swindow T relname) : list (tuple T) 
     let keys t := map (fun o => match o with O_By e _ _ => ev e t end) lo in
     fun rows =>
       eval_window O part (map (@sorder_spec T relname) lo) keys a (wcomp (fun e t => window_arg O (ev e t)) f)
-        (map (fun t => if existsb (is_error O) (part t ++ keys t) then err_row O t else t) rows)
+        (map (fun t => if existsb (key_fails O) (part t ++ keys t) then err_row O t else t) rows)
   end.
 
 Lemma eval_windows : forall O ce env q lw,

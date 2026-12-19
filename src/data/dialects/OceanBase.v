@@ -1984,13 +1984,15 @@ Definition ob_my_vs (d : vsem) : vsem :=
   let funs := (ob_coll_funs (vs_symb d) ++ ob_my_funs (vs_eq3 d) (vs_symb d))%list in
   {| vs_name := vs_name d; vs_pred := ob_coll_pred d;
      vs_symb := fun s => match string_assoc _ s funs with Some f => Some f | None => vs_symb d s end;
-     vs_agg := vs_agg d;
+     vs_agg := ob_coll_agg (vs_agg d);
      vs_is_null := vs_is_null d; vs_truth := vs_truth d; vs_of_truth := vs_of_truth d; vs_eq3 := vs_eq3 d;
-     vs_order := vs_order d; vs_canon := vs_canon d; vs_nulls_smallest := vs_nulls_smallest d;
+     vs_order := vs_order d;
+     vs_canon := (fun v => if is_coll v && negb (is_null v) then ob_coll_canon v else vs_canon d v);
+     vs_nulls_smallest := vs_nulls_smallest d;
      vs_supports := vs_supports d;
      vs_scalar_first := vs_scalar_first d;
-     vs_pred_error := (fun p l => vs_pred_error d p l || coll_cmp_error p l); vs_const := vs_const d;
-     vs_truth_error := vs_truth_error d; vs_cmp_coerce := vs_cmp_coerce d; vs_unify := vs_unify d;
+     vs_pred_error := (fun p l => vs_pred_error d p l || coll_cmp_error p l || ob_sort_key_error p l); vs_const := vs_const d;
+     vs_truth_error := vs_truth_error d; vs_cmp_coerce := vs_cmp_coerce d; vs_unify := (fun l => vs_unify d (ob_coll_unify l));
      vs_window_arg := vs_window_arg d; vs_window_result := vs_window_result d;
      vs_tmp_store := vs_tmp_store d; vs_merge_subquery_items := vs_merge_subquery_items d;
      vs_tmp_dedup := vs_tmp_dedup d;
