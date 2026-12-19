@@ -566,6 +566,672 @@ Definition ob_format_pico_time : list value -> value :=
   ob_format_units 3 ((86400 * 10 ^ 12, "d") :: (3600 * 10 ^ 12, "h") :: (60 * 10 ^ 12, "min") :: (10 ^ 12, "s")
                      :: (10 ^ 9, "ms") :: (10 ^ 6, "us") :: (10 ^ 3, "ns") :: nil)%string "ps".
 
+
+(** ** [TO_CHAR] in the MySQL mode ([ob_expr_oracle_to_char.cpp], [ObExprToCharCommon::eval_to_char])
+
+    [TO_CHAR (x)] is the text of [x] (a string is returned as it is); [TO_CHAR (x, fmt)] formats a number, or a
+    string read as a number, with an Oracle number format model ([ob_number_format_models.cpp]), and a date or a
+    time with an Oracle datetime format model ([ObTimeConverter::ob_time_to_str_by_dfm_elems]). A NULL argument
+    gives NULL. *)
+
+Local Open Scope list_scope.
+
+(** *** Number format models
+
+    The elements of [ObNFMElem::NFM_KEYWORDS], in the order of the search (the first which matches, ignoring the
+    case), with the width each adds to the output. *)
+Inductive nfm_kind : Set := NK_Comma | NK_Period | NK_Dollar | NK_Zero | NK_Nine | NK_B | NK_C | NK_D | NK_EEEE
+  | NK_G | NK_L | NK_MI | NK_PR | NK_RN | NK_S | NK_TME | NK_TM9 | NK_TM | NK_U | NK_V | NK_X | NK_FM.
+
+Definition nk_num (k : nfm_kind) : nat :=
+  match k with NK_Comma => 0 | NK_Period => 1 | NK_Dollar => 2 | NK_Zero => 3 | NK_Nine => 4 | NK_B => 5
+  | NK_C => 6 | NK_D => 7 | NK_EEEE => 8 | NK_G => 9 | NK_L => 10 | NK_MI => 11 | NK_PR => 12 | NK_RN => 13
+  | NK_S => 14 | NK_TME => 15 | NK_TM9 => 16 | NK_TM => 17 | NK_U => 18 | NK_V => 19 | NK_X => 20 | NK_FM => 21 end.
+
+Definition nk_eqb (a b : nfm_kind) : bool := Nat.eqb (nk_num a) (nk_num b).
+
+Definition nk_in (k : nfm_kind) (l : list nfm_kind) : bool := existsb (nk_eqb k) l.
+
+Definition kw (s : string) (k : nfm_kind) (w : Z) : string * nfm_kind * Z := (s, k, w).
+
+Definition nfm_keywords : list (string * nfm_kind * Z) :=
+  kw "," NK_Comma 1 :: kw "." NK_Period 1 :: kw "$" NK_Dollar 1 :: kw "0" NK_Zero 1 :: kw "9" NK_Nine 1
+  :: kw "B" NK_B 0 :: kw "C" NK_C 7 :: kw "D" NK_D 1 :: kw "EEEE" NK_EEEE 5 :: kw "G" NK_G 1
+  :: kw "L" NK_L 10 :: kw "MI" NK_MI 1 :: kw "PR" NK_PR 2 :: kw "RN" NK_RN 15 :: kw "S" NK_S 1
+  :: kw "TME" NK_TME 64 :: kw "TM9" NK_TM9 64 :: kw "TM" NK_TM 64 :: kw "U" NK_U 10 :: kw "V" NK_V 0
+  :: kw "X" NK_X 1 :: kw "FM" NK_FM 0 :: nil.
+
+Definition nk_width (k : nfm_kind) : Z :=
+  match find (fun kw => nk_eqb (snd (fst kw)) k) nfm_keywords with Some (_, _, w) => w | None => 0 end.
+
+(** [p] is a prefix of [s], ignoring the case of [s] ([p] is in upper case) *)
+Fixpoint ascii_prefix_ci (p s : list ascii) : bool :=
+  match p, s with
+  | nil, _ => true
+  | a :: p', b :: s' => Ascii.eqb a (Temporal.upper_ascii b) && ascii_prefix_ci p' s'
+  | _, _ => false
+  end.
+
+Definition is_upper_letter (c : ascii) : bool := let n := nat_of_ascii c in Nat.leb 65 n && Nat.leb n 90.
+
+(** [ObNFMBase::parse_fmt]: the elements, each with the case of its first character ([None]: a character which
+    starts no element) *)
+Fixpoint nfm_parse (fuel : nat) (s : list ascii) : option (list (nfm_kind * bool)) :=
+  match fuel with
+  | O => Some nil
+  | S fuel =>
+    match s with
+    | nil => Some nil
+    | c :: _ =>
+      match find (fun kw => ascii_prefix_ci (list_ascii_of_string (fst (fst kw))) s) nfm_keywords with
+      | Some (w, k, _) =>
+        match nfm_parse fuel (skipn (String.length w) s) with
+        | Some r => Some ((k, is_upper_letter c) :: r)
+        | None => None
+        end
+      | None => None
+      end
+    end
+  end.
+
+Definition nk_digit (k : nfm_kind) : bool := nk_eqb k NK_Zero || nk_eqb k NK_Nine.
+Definition nk_currency (k : nfm_kind) : bool := nk_eqb k NK_C || nk_eqb k NK_L || nk_eqb k NK_U.
+Definition nk_sign (k : nfm_kind) : bool := nk_eqb k NK_S || nk_eqb k NK_MI || nk_eqb k NK_PR.
+(** the flag [NFM_TM_FLAG] is set by [TM] and [TM9], the group [TM_GROUP] is [TM], [TM9] and [TME] *)
+Definition nk_tm_flag (k : nfm_kind) : bool := nk_eqb k NK_TM || nk_eqb k NK_TM9.
+Definition nk_tm (k : nfm_kind) : bool := nk_tm_flag k || nk_eqb k NK_TME.
+
+(** the place of a currency element ([C], [L], [U]) at [i]: 0 first (at the start, or after [FM] or [S]), 2 last
+    (at the end, or before [MI], [PR] or [S]), 1 in the middle, where it is the decimal point *)
+Definition nfm_cur_place (ks : list nfm_kind) (i : nat) : nat :=
+  let prev := match i with O => None | S j => nth_error ks j end in
+  let next := nth_error ks (S i) in
+  if Nat.eqb i 0 || match prev with Some p => nk_eqb p NK_FM || nk_eqb p NK_S | None => false end then 0
+  else match next with
+       | None => 2
+       | Some n => if nk_eqb n NK_MI || nk_eqb n NK_PR || nk_eqb n NK_S then 2 else 1
+       end.
+
+Definition nfm_is_dec (ks : list nfm_kind) (j : nat) : bool :=
+  match nth_error ks j with
+  | Some k => nk_eqb k NK_Period || nk_eqb k NK_D || (nk_currency k && Nat.eqb (nfm_cur_place ks j) 1)
+  | None => false
+  end.
+
+(** [ObNFMDescPrepare::check_conflict_group] and the [check_elem_*_is_valid] functions: the element at [i] is
+    valid after the elements before it *)
+Definition nfm_valid_at (ks : list nfm_kind) (i : nat) : bool :=
+  match nth_error ks i with
+  | None => false
+  | Some k =>
+    let before := firstn i ks in
+    let has f := nk_in f before in
+    let rn := has NK_RN in
+    let x := has NK_X in
+    let tm := existsb nk_tm before in
+    let grouping := has NK_Comma || has NK_Period in
+    let iso := has NK_D || has NK_G in
+    let currency := existsb nk_currency before in
+    let sign := existsb nk_sign before in
+    let digits := existsb nk_digit before in
+    let dec := existsb (nfm_is_dec ks) (seq 0 i) in
+    let last := Nat.eqb (S i) (List.length ks) in
+    let prev := match i with O => None | S j => nth_error ks j end in
+    let only (allowed : list nfm_kind) := forallb (fun b => nk_in b allowed) before in
+    let middle_ok := negb (Nat.eqb (nfm_cur_place ks i) 1) || negb (dec || grouping || has NK_V) in
+    match k with
+    | NK_Zero | NK_Nine => negb (rn || tm) && negb (has NK_EEEE || x)
+    | NK_Comma => negb (rn || iso || tm) && negb (negb digits || dec || has NK_EEEE || has NK_V)
+    | NK_Period => negb (rn || iso || tm) && negb (dec || has NK_V || x)
+    | NK_D => negb (rn || grouping || tm) && negb (dec || has NK_V || x)
+    | NK_G => negb (rn || grouping || tm) && negb (negb digits || dec || has NK_V)
+    | NK_Dollar => negb (has NK_Dollar || rn || x || currency || tm) && negb (has NK_EEEE)
+    | NK_C => negb (rn || x || has NK_Dollar || currency || tm) && negb (has NK_EEEE) && middle_ok
+    | NK_L => negb (rn || x || has NK_Dollar || currency || tm) && negb (has NK_C || has NK_EEEE) && middle_ok
+    | NK_U => negb (rn || x || has NK_Dollar || currency || tm) && negb (has NK_U || has NK_EEEE) && middle_ok
+    | NK_EEEE =>
+      let digits_before_v := match find (fun j => match nth_error ks j with Some b => nk_eqb b NK_V | None => false end)
+                                        (seq 0 i) with
+                             | Some v => existsb nk_digit (firstn v ks)
+                             | None => true
+                             end in
+      negb (has NK_EEEE || rn || x || tm) && negb (has NK_V && negb digits_before_v) && negb (has NK_Comma)
+    | NK_RN => only (NK_FM :: nil)
+    | NK_V => negb (has NK_V || rn || x || tm) && negb (dec || has NK_EEEE)
+    | NK_X => only (NK_X :: NK_Zero :: NK_Nine :: NK_FM :: NK_Comma :: NK_G :: nil)
+              && negb (match prev with Some p => nk_eqb p NK_Nine | None => false end)
+    | NK_S => negb (rn || x || sign || tm)
+              && (Nat.eqb i 0 || last || match prev with Some p => nk_eqb p NK_FM | None => false end)
+    | NK_MI | NK_PR => negb (rn || x || sign || tm) && last
+    | NK_B => negb (rn || x || tm) && negb (has NK_B || has NK_EEEE)
+    | NK_TM | NK_TM9 | NK_TME => only (NK_FM :: nil)
+    | NK_FM => Nat.eqb i 0
+    end
+  end.
+
+(** [OBNFMDesc] *)
+Record nfm_desc : Type := mk_nfm_desc {
+  nd_kinds : list nfm_kind;
+  nd_len : Z;             (* output_len_ *)
+  nd_pre : Z;             (* pre_num_count_: the digits before the decimal point *)
+  nd_post : Z;            (* post_num_count_ *)
+  nd_dec : Z;             (* decimal_pos_ (a large number when there is none) *)
+  nd_zstart : Z;          (* zero_start_ (-1 when there is no [0]) *)
+  nd_zend : Z;            (* zero_end_ *)
+  nd_multi : Z;           (* the digits after [V] *)
+  nd_sign_last : bool;    (* [S] is the last element *)
+  nd_cur_middle : bool;   (* the currency is the decimal point *)
+  nd_xcount : Z;
+  nd_up_x : bool;         (* the first [X] is in upper case *)
+  nd_up_rn : bool
+}.
+
+Definition nfm_no_pos : Z := 2147483647.
+
+Definition nfm_prepare (es : list (nfm_kind * bool)) : option nfm_desc :=
+  let ks := map fst es in
+  let n := List.length ks in
+  if negb (forallb (nfm_valid_at ks) (seq 0 n)) then None else
+  let idx := seq 0 n in
+  let kind_at j := nth j ks NK_FM in
+  let dec := match find (nfm_is_dec ks) idx with Some j => Z.of_nat j | None => nfm_no_pos end in
+  let digit_idx := filter (fun j => nk_digit (kind_at j)) idx in
+  let zero_idx := filter (fun j => nk_eqb (kind_at j) NK_Zero) idx in
+  let pre := Z.of_nat (List.length (filter (fun j => Z.of_nat j <? dec) digit_idx)) in
+  let post := Z.of_nat (List.length digit_idx) - pre in
+  let multi := match find (fun j => nk_eqb (kind_at j) NK_V) idx with
+               | Some v => Z.of_nat (List.length (filter (fun j => Nat.ltb v j) digit_idx))
+               | None => 0 end in
+  let width := fold_left (fun acc k => acc + nk_width k) ks 0 in
+  let width := if nk_in NK_EEEE ks then width - pre + 1 else width in
+  let width := if existsb nk_sign ks || nk_in NK_RN ks then width else width + 1 in
+  let cur_middle := existsb (fun j => nk_currency (kind_at j) && Nat.eqb (nfm_cur_place ks j) 1) idx in
+  Some (mk_nfm_desc ks width pre post dec
+          (match zero_idx with j :: _ => Z.of_nat j | nil => -1 end)
+          (match rev zero_idx with j :: _ => Z.of_nat j | nil => -1 end)
+          multi
+          (match rev ks with k :: _ => nk_eqb k NK_S | nil => false end)
+          cur_middle
+          (Z.of_nat (List.length (filter (fun k => nk_eqb k NK_X) ks)))
+          (match find (fun e => nk_eqb (fst e) NK_X) es with Some (_, u) => u | None => false end)
+          (match find (fun e => nk_eqb (fst e) NK_RN) es with Some (_, u) => u | None => false end)).
+
+Definition nd_has (d : nfm_desc) (k : nfm_kind) : bool := nk_in k (nd_kinds d).
+
+Definition ascii_is_digit (c : ascii) : bool := let n := nat_of_ascii c in Nat.leb 48 n && Nat.leb n 57.
+
+(** [ObNFMBase::is_zero]: only [-], [.] and [0] *)
+Definition nfm_is_zero (s : list ascii) : bool :=
+  forallb (fun c => Ascii.eqb c "-"%char || Ascii.eqb c "."%char || Ascii.eqb c "0"%char) s.
+
+(** [ObNFMBase::get_integer_part_len] *)
+Fixpoint nfm_int_len (appear : bool) (s : list ascii) : Z :=
+  match s with
+  | nil => 0
+  | c :: r => if ascii_is_digit c then 1 + nfm_int_len true r
+              else if Ascii.eqb c "."%char || Ascii.eqb c "E"%char then 0
+              else if appear && negb (Ascii.eqb c ","%char) then 0
+              else nfm_int_len appear r
+  end.
+
+Definition chars (s : string) : list ascii := list_ascii_of_string s.
+
+(** the text of [q] with exactly [s] decimals, rounded half away from zero ([ObNumber::format_v2],
+    [wide::to_string] after [do_round_decimalint]) *)
+Definition nfm_fixed (q : Qc) (s : Z) : list ascii := chars (dec_text q (Z.to_nat s)).
+
+(** [ObNFMBase::cast_obj_to_num_str]: the value [q] with [s] decimals; a zero is written by the format ([-0.4]
+    with ['0000'] is [-0000]); otherwise the leading zeros are removed ([0.5] is [.5]) *)
+Definition nfm_num_str (d : nfm_desc) (q : Qc) (s : Z) : list ascii :=
+  let t := nfm_fixed q s in
+  if nfm_is_zero t then
+    (if Qc_lt_bool q (Qc_of_Z 0) then chars "-" else nil)
+    ++ (if negb (nd_pre d =? 0) && (nd_post d =? 0) then chars "0"
+        else if nd_has d NK_FM && negb (nd_pre d =? 0) && negb (nd_post d =? 0) then chars "0" else nil)
+    ++ chars "."
+    ++ (if negb (nd_post d =? 0) && negb (nd_has d NK_FM && (nd_zend d <? nd_dec d)) then chars "0" else nil)
+  else
+    match t with
+    | c :: r => if Ascii.eqb c "-"%char then c :: (match r with "0"%char :: r' => r' | _ => r end)
+                else match t with "0"%char :: r' => r' | _ => t end
+    | nil => nil
+    end.
+
+(** the decimal exponent of a positive rational: [10^e <= q < 10^(e+1)] *)
+Definition qc_exp10 (q : Qc) : Z :=
+  let n := Qnum q in
+  let d := Zpos (Qden q) in
+  let ndig (z : Z) := Z.of_nat (String.length (string_of_Z z)) in
+  let e0 := ndig n - ndig d in
+  if Z.leb (d * 10 ^ Z.max 0 e0) (n * 10 ^ Z.max 0 (- e0)) then e0 else e0 - 1.
+
+(** [ObNFMBase::num_str_to_sci] (not [TM]): the mantissa has one digit before the point and [s] after, the
+    next digit rounds it half up; the sign of the exponent is that before the rounding ([0.999] with
+    ['9EEEE'] is [1E-00]); [z] is the text of a zero ([cast_obj_to_num_str]) *)
+Definition nfm_sci (q : Qc) (s : Z) (z : list ascii) : list ascii :=
+  if Qc_eq_bool q (Qc_of_Z 0) then z ++ chars "E+00" else
+  let neg := Qc_lt_bool q (Qc_of_Z 0) in
+  let a := qc_abs q in
+  let e := qc_exp10 a in
+  (* the digits of [a / 10^e * 10^s], rounded half up on the next digit *)
+  let scaled := Qcmult a (Q2Qc (Qmake (10 ^ Z.max 0 (s - e)) (Z.to_pos (10 ^ Z.max 0 (e - s))))) in
+  let m := Qc_round scaled in
+  let carry := m >=? 10 ^ (s + 1) in
+  let m := if carry then m / 10 else m in
+  let e' := if Z.ltb e 0 then (if carry then - e - 1 else - e) else (if carry then e + 1 else e) in
+  let ds := string_of_Z m in
+  (if neg then chars "-" else nil)
+  ++ chars (substring 0 1 ds) ++ (if s =? 0 then nil else chars "." ++ chars (substring 1 (Z.to_nat s) ds))
+  ++ chars "E" ++ chars (if Z.ltb e 0 then "-" else "+") ++ chars (Temporal.pad 2 e').
+
+(** [ObNFMToChar::process_output_fmt] *)
+Fixpoint nfm_emit (d : nfm_desc) (cur : list ascii) (int_len : Z) (i : nat) (ks : list nfm_kind)
+         (s : list ascii) (skip : Z) (appear : bool) (trav : Z) : option (list ascii) :=
+  let eeee := nd_has d NK_EEEE in
+  let zi := Z.of_nat i in
+  let head_digit := match s with c :: _ => ascii_is_digit c | nil => false end in
+  match ks with
+  | nil => Some nil
+  | k :: ks' =>
+    let next := nfm_emit d cur int_len (S i) ks' in
+    let sep (c : ascii) :=
+      if (if eeee then negb appear || (trav >? int_len)
+          else negb appear || ((skip >? 0) && ((nd_zstart d <? 0) || (nd_zstart d >? zi))))
+      then next s skip appear trav
+      else option_map (cons c) (next s skip appear trav) in
+    let point (c : ascii) :=
+      option_map (cons c) (next (match s with "."%char :: r => r | _ => s end) skip appear trav) in
+    match k with
+    | NK_Comma | NK_G => sep ","%char
+    | NK_Period | NK_D => point "."%char
+    | NK_Zero | NK_Nine =>
+      if eeee then
+        if trav >=? int_len then next s skip appear (trav + 1)
+        else match s with
+             | c :: r => if ascii_is_digit c then option_map (cons c) (next r skip true (trav + 1)) else None
+             | nil => None
+             end
+      else if skip >? 0 then
+        if nk_eqb k NK_Zero || ((0 <=? nd_zstart d) && (nd_zstart d <? zi))
+        then option_map (cons "0"%char) (next s (skip - 1) true (trav + 1))
+        else next s (skip - 1) appear (trav + 1)
+      else if negb head_digit then
+        if nk_eqb k NK_Zero || negb (nd_has d NK_FM) || ((0 <=? nd_zend d) && (nd_zend d >? zi))
+        then option_map (cons "0"%char) (next s skip true (trav + 1))
+        else next s skip appear (trav + 1)
+      else match s with
+           | c :: r => option_map (cons c) (next r skip true (trav + 1))
+           | nil => None
+           end
+    | NK_C | NK_L | NK_U =>
+      let s' := if nd_cur_middle d then match s with "."%char :: r => r | _ => s end else s in
+      option_map (app cur) (next s' skip appear trav)
+    | NK_EEEE => option_map (app s) (next nil skip appear trav)
+    | _ => next s skip appear trav
+    end
+  end.
+
+Definition spaces (n : Z) : list ascii := List.repeat " "%char (Z.to_nat n).
+
+(** [ObNFMBase::process_fillmode]: right-justified in the width, unless [FM], [TM] or [TME] *)
+Definition nfm_fill (d : nfm_desc) (out : list ascii) : list ascii :=
+  if nd_has d NK_FM || existsb nk_tm (nd_kinds d) then out
+  else spaces (nd_len d - Z.of_nat (List.length out)) ++ out.
+
+Definition nfm_currency (d : nfm_desc) : list ascii :=
+  if nd_has d NK_C then chars "USD" else if nd_has d NK_L || nd_has d NK_U then chars "$" else nil.
+
+Definition nfm_output (d : nfm_desc) (str : list ascii) (int_len : Z) : option (list ascii) :=
+  let neg := match str with "-"%char :: _ => true | _ => false end in
+  let s := if neg then tl str else str in
+  let signs := existsb nk_sign (nd_kinds d) in
+  let lead := if signs then
+                if nd_has d NK_S && negb (nd_sign_last d) then (if neg then chars "-" else chars "+")
+                else if nd_has d NK_PR then (if neg then chars "<" else nil) else nil
+              else if neg then chars "-" else nil in
+  let lead := lead ++ (if nd_has d NK_Dollar then chars "$" else nil) in
+  match nfm_emit d (nfm_currency d) int_len 0 (nd_kinds d) s (nd_pre d - int_len) false 0 with
+  | None => None
+  | Some body =>
+    let trail := if signs then
+                   if nd_has d NK_S && nd_sign_last d then (if neg then chars "-" else chars "+")
+                   else if nd_has d NK_PR then (if neg then chars ">" else chars " ")
+                   else if nd_has d NK_MI then (if neg then chars "-" else chars " ") else nil
+                 else nil in
+    let out := lead ++ body ++ trail in
+    let out := if nd_has d NK_B && nfm_is_zero str
+               then (if nd_has d NK_FM then nil else spaces (nd_len d)) else out in
+    if Z.of_nat (List.length out) >? nd_len d then None else Some (nfm_fill d out)
+  end.
+
+Definition hashes (d : nfm_desc) : list ascii := List.repeat "#"%char (Z.to_nat (nd_len d)).
+
+(** Roman numerals ([ObNFMBase::int_to_roman_str]) *)
+Definition roman_digit (one five ten : string) (n : Z) : string :=
+  match n with
+  | 1 => one | 2 => one ++ one | 3 => one ++ one ++ one | 4 => one ++ five | 5 => five
+  | 6 => five ++ one | 7 => five ++ one ++ one | 8 => five ++ one ++ one ++ one | 9 => one ++ ten
+  | _ => "" end%string.
+
+Definition roman (n : Z) : string :=
+  (string_of_list_ascii (List.repeat "M"%char (Z.to_nat (n / 1000)))
+   ++ roman_digit "C" "D" "M" (n / 100 mod 10) ++ roman_digit "X" "L" "C" (n / 10 mod 10)
+   ++ roman_digit "I" "V" "X" (n mod 10))%string.
+
+Fixpoint hex_digits (fuel : nat) (n : Z) (up : bool) : list ascii :=
+  match fuel with
+  | O => nil
+  | S fuel =>
+    let c := ascii_of_nat (let r := Z.to_nat (n mod 16) in
+                           if Nat.ltb r 10 then 48 + r else (if up then 55 else 87) + r) in
+    if n <? 16 then c :: nil else hex_digits fuel (n / 16) up ++ c :: nil
+  end.
+
+(** the text of a number for [TM] and [TME]: its shortest decimal ([ObNumber::format_v2] with no scale) *)
+Definition nfm_tm_text (q : Qc) : list ascii := chars (dec_text q (qc_scale q)).
+
+(** [num_str_to_sci] for [TM] and [TME]: every digit, the trailing zeros removed ([1200] is [1.2E+03]) *)
+Fixpoint strip_trailing_zeros (fuel : nat) (m : Z) : Z :=
+  match fuel with
+  | O => m
+  | S fuel => if (m mod 10 =? 0) && (m >? 0) then strip_trailing_zeros fuel (m / 10) else m
+  end.
+
+Definition nfm_sci_tm (q : Qc) : list ascii :=
+  if Qc_eq_bool q (Qc_of_Z 0) then chars "0E+00" else
+  let a := qc_abs q in
+  let e := qc_exp10 a in
+  let s := Z.of_nat (qc_scale a) + e in
+  let m := Qc_round (Qcmult a (Q2Qc (Qmake (10 ^ Z.max 0 (s - e)) (Z.to_pos (10 ^ Z.max 0 (e - s)))))) in
+  let ds := string_of_Z (strip_trailing_zeros 100 m) in
+  (if Qc_lt_bool q (Qc_of_Z 0) then chars "-" else nil)
+  ++ chars (substring 0 1 ds)
+  ++ (if Nat.leb (String.length ds) 1 then nil else chars "." ++ chars (substring 1 (String.length ds) ds))
+  ++ chars "E" ++ chars (if Z.ltb e 0 then "-" else "+") ++ chars (Temporal.pad 2 (Z.abs e)).
+
+(** [ObNFMToChar::process_fmt_conv]: [q] the value ([dbl] when it is a double, whose integer rounding is then
+    [rint]) *)
+Definition nfm_to_char (fmt : string) (q : Qc) (dbl : bool) : value :=
+  let err := Value_Err "invalid number format model" in
+  let s := chars fmt in
+  match nfm_parse (List.length s) s with
+  | None => err
+  | Some es =>
+    match nfm_prepare es with
+    | None => err
+    | Some d =>
+      let out (l : list ascii) := Value_string (Some (string_of_list_ascii l)) in
+      let round0 (x : Qc) := if dbl then qc_half_even x else Qc_round x in
+      if nd_has d NK_RN then
+        let n := round0 q in
+        if (n <? 1) || (n >? 3999) then out (hashes d) else
+        let r := roman n in
+        out (nfm_fill d (chars (if nd_up_rn d then r else string_map lower_ascii r)))
+      else if nd_has d NK_X then
+        let n := Qc_round q in
+        if (n <? 0) then out (hashes d)
+        else if negb (forallb (fun k => nk_in k (NK_X :: NK_Zero :: NK_Nine :: NK_FM :: nil)) (nd_kinds d)) then err
+        else
+          let h := hex_digits 64 n (nd_up_x d) in
+          let valid := nd_xcount d + nd_pre d in
+          if Z.of_nat (List.length h) >? valid then out (hashes d)
+          else let h := if nd_has d NK_Zero then List.repeat "0"%char (Z.to_nat (valid - Z.of_nat (List.length h))) ++ h else h in
+               out (nfm_fill d h)
+      else if existsb nk_tm_flag (nd_kinds d) then
+        let t := nfm_tm_text q in
+        out (if Nat.leb (List.length t) 64 then t else nfm_sci_tm q)
+      else if nd_has d NK_TME then out (nfm_sci_tm q)
+      else
+        let mul := Qc_of_Z (round0 (Qcmult q (Qc_of_Z (10 ^ nd_multi d)))) in
+        if nd_has d NK_EEEE && (nd_pre d <? 1) then err else
+        let str := if nd_has d NK_EEEE then
+                     if nd_has d NK_V then nfm_sci mul (nd_post d) (chars "0")
+                     else nfm_sci q (nd_post d) (nfm_num_str d (Qc_of_Z 0) 0)
+                   else if nd_has d NK_V then chars (string_of_Z (Qc_round mul))
+                   else nfm_num_str d q (nd_post d) in
+        let il := nfm_int_len false str in
+        if negb (nfm_is_zero str) && (il >? nd_pre d) then out (hashes d)
+        else match nfm_output d str il with Some o => out o | None => err end
+    end
+  end.
+(** *** Datetime format models ([ObDFMUtil::parse_datetime_format_string], [ob_time_to_str_by_dfm_elems])
+
+    The elements of [ObDFMFlag::PATTERN]; an element is the longest which matches (ignoring the case), the
+    first of the table among those of the same length. Between the elements, the characters which are neither
+    letters nor digits (ASCII) are copied; a text in double quotes is copied without them. *)
+Definition dfm_patterns : list string :=
+  "AD" :: "A.D." :: "BC" :: "B.C." :: "CC" :: "SCC" :: "D" :: "DAY" :: "DD" :: "DDD" :: "DY" :: "FF1" :: "FF2"
+  :: "FF3" :: "FF4" :: "FF5" :: "FF6" :: "FF7" :: "FF8" :: "FF9" :: "FF" :: "HH" :: "HH24" :: "HH12" :: "IW" :: "I"
+  :: "IY" :: "IYY" :: "IYYY" :: "MI" :: "MM" :: "MONTH" :: "MON" :: "AM" :: "A.M." :: "PM" :: "P.M." :: "Q" :: "RR"
+  :: "RRRR" :: "SS" :: "SSSSS" :: "WW" :: "W" :: "Y,YYY" :: "YEAR" :: "SYEAR" :: "YYYY" :: "SYYYY" :: "YYY" :: "YY"
+  :: "Y" :: "DS" :: "DL" :: "TZH" :: "TZM" :: "TZD" :: "TZR" :: "X" :: "J" :: "FM" :: nil.
+
+(** an element of a format: a pattern (in upper case) with the case of its first two characters, or a literal *)
+Inductive dfm_elem : Type :=
+| DE_Pat : string -> bool -> bool -> dfm_elem
+| DE_Lit : list ascii -> dfm_elem
+| DE_Sep : list ascii -> dfm_elem.
+
+Definition dfm_is_sep (c : ascii) : bool :=
+  let n := nat_of_ascii c in
+  Nat.ltb n 128 && negb (Nat.eqb n 34) && negb (ascii_is_digit c)
+  && negb (Nat.leb 65 n && Nat.leb n 90) && negb (Nat.leb 97 n && Nat.leb n 122).
+
+Fixpoint dfm_take_while (f : ascii -> bool) (s : list ascii) : list ascii * list ascii :=
+  match s with
+  | c :: r => if f c then let (a, b) := dfm_take_while f r in (c :: a, b) else (nil, s)
+  | nil => (nil, nil)
+  end.
+
+Fixpoint dfm_parse (fuel : nat) (s : list ascii) : option (list dfm_elem) :=
+  match fuel with
+  | O => Some nil
+  | S fuel =>
+    match s with
+    | nil => Some nil
+    | c :: r =>
+      if dfm_is_sep c then
+        let (sep, rest) := dfm_take_while dfm_is_sep s in
+        option_map (cons (DE_Sep sep)) (dfm_parse fuel rest)
+      else if Ascii.eqb c """"%char then
+        let (lit, rest) := dfm_take_while (fun x => negb (Ascii.eqb x """"%char)) r in
+        option_map (cons (DE_Lit lit)) (dfm_parse fuel (match rest with _ :: r' => r' | nil => nil end))
+      else
+        let best := fold_left (fun (acc : option string) p =>
+                                 if ascii_prefix_ci (chars p) s
+                                    && match acc with Some a => Nat.ltb (String.length a) (String.length p) | None => true end
+                                 then Some p else acc) dfm_patterns None in
+        match best with
+        | Some p =>
+          let up1 := is_upper_letter c in
+          let up2 := match r with c2 :: _ => is_upper_letter c2 | nil => false end in
+          option_map (cons (DE_Pat p up1 up2)) (dfm_parse fuel (skipn (String.length p) s))
+        | None => None
+        end
+    end
+  end.
+
+(** the parts of the value ([ObTime]): year, month, day, day of the week (Monday 1 ... Sunday 7; 0 for a
+    time), day of the year, days from 1970-01-01, hours, minutes, seconds, microseconds, fractional digits,
+    whether it is a time (whose date is [0000-00-00]) *)
+Record dfm_time : Type := mk_dfm_time {
+  dt_year : Z; dt_mon : Z; dt_mday : Z; dt_wday : Z; dt_yday : Z; dt_date : Z;
+  dt_hour : Z; dt_min : Z; dt_sec : Z; dt_usec : Z; dt_scale : Z; dt_is_time : bool }.
+
+Definition dfm_of_value (v : value) : option dfm_time :=
+  match temporal_parts v with
+  | Some (0%nat, d, _) =>
+    let '(y, m, dd) := civil_from_days d in
+    Some (mk_dfm_time y m dd (iso_weekday d) (day_of_year d) d 0 0 0 0 0 false)
+  | Some (2%nat, t, f) =>
+    let d := ts_days t in
+    let u := ts_usec t in
+    let '(y, m, dd) := civil_from_days d in
+    Some (mk_dfm_time y m dd (iso_weekday d) (day_of_year d) d (u / 3600000000) (u / 60000000 mod 60)
+                      (u / 1000000 mod 60) (u mod 1000000) (Z.of_nat f) false)
+  | Some (1%nat, u, f) =>
+    let a := Z.abs u in
+    Some (mk_dfm_time 0 0 0 0 0 0 (a / 3600000000) (a / 60000000 mod 60) (a / 1000000 mod 60) (a mod 1000000)
+                      (Z.of_nat f) true)
+  | _ => None
+  end.
+
+Definition wday_names : list string :=
+  "null" :: "Monday" :: "Tuesday" :: "Wednesday" :: "Thursday" :: "Friday" :: "Saturday" :: "Sunday" :: nil.
+Definition wday_abbr : list string := "null" :: "Mon" :: "Tue" :: "Wed" :: "Thu" :: "Fri" :: "Sat" :: "Sun" :: nil.
+Definition mon_names : list string :=
+  "null" :: "January" :: "February" :: "March" :: "April" :: "May" :: "June" :: "July" :: "August" :: "September"
+  :: "October" :: "November" :: "December" :: nil.
+Definition mon_abbr : list string :=
+  "null" :: "Jan" :: "Feb" :: "Mar" :: "Apr" :: "May" :: "Jun" :: "Jul" :: "Aug" :: "Sep" :: "Oct" :: "Nov" :: "Dec" :: nil.
+
+(** [ObDFMUtil::special_mode_sprintf]: the case of the element (both first characters in upper case: all; the
+    first: only the first letter; otherwise none), padded with spaces to [pad] (a name longer fails) *)
+Definition dfm_cased (all first : bool) (s : string) (pad : Z) : option (list ascii) :=
+  let l := chars s in
+  let cased := if all then map Temporal.upper_ascii l
+               else if first then match map lower_ascii l with c :: r => Temporal.upper_ascii c :: r | nil => nil end
+               else map lower_ascii l in
+  if (0 <? pad) && (pad <? Z.of_nat (List.length l)) then None
+  else Some (cased ++ spaces (pad - Z.of_nat (List.length l))).
+
+(** [data_fmt_nd]: [n] digits with leading zeros (none with [FM]); more digits fail *)
+Definition dfm_nd (n : Z) (x : Z) (fm : bool) : option (list ascii) :=
+  let t := chars (string_of_Z x) in
+  if Z.of_nat (List.length t) >? n then None
+  else Some (if fm then t else List.repeat "0"%char (Z.to_nat (n - Z.of_nat (List.length t))) ++ t).
+
+Definition dfm_d (x : Z) : option (list ascii) := Some (chars (string_of_Z x)).
+
+Definition opt_app (a b : option (list ascii)) : option (list ascii) :=
+  match a, b with Some x, Some y => Some (x ++ y) | _, _ => None end.
+
+(** one element; [Err] for the elements which fail: [None] is an invalid format ([OB_INVALID_DATE_FORMAT],
+    [OB_INVALID_ARGUMENT]), [Some m] another error *)
+Inductive dfm_res : Type := DR_Ok : list ascii -> dfm_res | DR_Err : string -> dfm_res.
+
+Definition dfm_one (t : dfm_time) (fm : bool) (p : string) (all first : bool) : dfm_res :=
+  let y := dt_year t in
+  let of (o : option (list ascii)) := match o with Some l => DR_Ok l | None => DR_Err "Invalid argument" end in
+  let iso := if dt_is_time t then (0, 1) else iso_week_year (dt_date t) in
+  let iy := fst iso in
+  let name (tbl : list string) (i : Z) (pad : Z) := of (dfm_cased all first (nth (Z.to_nat i) tbl "null") pad) in
+  let h12 := let h := dt_hour t mod 12 in if Z.eqb h 0 then 12 else h in
+  let ff (n : Z) := dfm_nd n (dt_usec t / 10 ^ (6 - n)) false in
+  match p with
+  | "AD" | "BC" => of (dfm_cased all first (if Z.ltb 0 y then "AD" else "BC") (-1))
+  | "A.D." | "B.C." => of (dfm_cased first first (if Z.ltb 0 y then "A.D." else "B.C.") (-1))
+  | "CC" => of (dfm_nd 2 ((Z.abs y + 99) / 100) fm)
+  | "SCC" => of (opt_app (Some (chars (if Z.ltb 0 y then " " else "-"))) (dfm_nd 2 ((Z.abs y + 99) / 100) fm))
+  | "D" => of (dfm_d (dt_wday t mod 7 + 1))
+  | "DAY" => name wday_names (dt_wday t) (if fm then -1 else 9)
+  | "DD" => of (dfm_nd 2 (dt_mday t) fm)
+  | "DDD" => of (dfm_nd 3 (dt_yday t) fm)
+  | "DY" => name wday_abbr (dt_wday t) (if fm then -1 else 3)
+  | "DS" => of (opt_app (dfm_nd 2 (dt_mon t) (negb fm)) (opt_app (Some (chars "/"))
+               (opt_app (dfm_nd 2 (dt_mday t) (negb fm)) (opt_app (Some (chars "/")) (dfm_nd 4 y (negb fm))))))
+  | "DL" => of (opt_app (Some (chars (nth (Z.to_nat (dt_wday t)) wday_names "null" ++ ", "
+                                      ++ nth (Z.to_nat (dt_mon t)) mon_names "null" ++ " ")%string))
+               (opt_app (dfm_nd 2 (dt_mday t) (negb fm)) (opt_app (Some (chars ", ")) (dfm_nd 4 y (negb fm)))))
+  | "FF" => if Z.eqb (dt_scale t) 0 then DR_Ok nil else of (dfm_nd (dt_scale t) (dt_usec t / 10 ^ (6 - dt_scale t)) fm)
+  | "FF1" => of (ff 1) | "FF2" => of (ff 2) | "FF3" => of (ff 3) | "FF4" => of (ff 4) | "FF5" => of (ff 5)
+  | "FF6" => of (ff 6)
+  | "HH" | "HH12" => of (dfm_nd 2 h12 fm)
+  | "HH24" => of (dfm_nd 2 (dt_hour t) fm)
+  | "IW" => of (dfm_nd 2 (snd iso) fm)
+  | "J" => if Z.ltb (dt_date t) (-62091) then DR_Err "Not supported feature or function"
+           else of (dfm_nd 7 (2378497 + dt_date t + 62091) fm)
+  | "MI" => of (dfm_nd 2 (dt_min t) fm)
+  | "MM" => of (dfm_nd 2 (dt_mon t) fm)
+  | "MONTH" => name mon_names (dt_mon t) (if fm then -1 else 9)
+  | "MON" => name mon_abbr (dt_mon t) (if fm then -1 else 3)
+  | "AM" | "PM" => of (dfm_cased all first (if Z.leb 12 (dt_hour t) then "PM" else "AM") (-1))
+  | "A.M." | "P.M." => of (dfm_cased first first (if Z.leb 12 (dt_hour t) then "P.M." else "A.M.") (-1))
+  | "Q" => of (dfm_d ((dt_mon t + 2) / 3))
+  | "RR" => of (dfm_nd 2 (Z.rem y 100) fm)
+  | "RRRR" => of (dfm_nd 4 y fm)
+  | "SS" => of (dfm_nd 2 (dt_sec t) fm)
+  | "SSSSS" => of (dfm_nd 5 (dt_hour t * 3600 + dt_min t * 60 + dt_sec t) fm)
+  | "WW" => of (dfm_nd 2 (Z.quot (dt_yday t - 1) 7 + 1) fm)
+  | "W" => of (dfm_d (Z.quot (dt_mday t - 1) 7 + 1))
+  | "Y,YYY" => of (opt_app (dfm_d (Z.abs y / 1000)) (opt_app (Some (chars ",")) (dfm_nd 3 (Z.abs y mod 1000) fm)))
+  | "YEAR" | "SYEAR" => DR_Err "Not supported feature or function"
+  | "SYYYY" => of (opt_app (Some (chars (if Z.ltb y 0 then "-" else " "))) (dfm_nd 4 (Z.abs y) fm))
+  | "YYYY" => of (dfm_nd 4 (Z.abs y) fm)
+  | "YYY" => of (dfm_nd 3 (Z.abs (Z.rem y 1000)) fm)
+  | "YY" => of (dfm_nd 2 (Z.abs (Z.rem y 100)) fm)
+  | "Y" => of (dfm_nd 1 (Z.abs (Z.rem y 10)) fm)
+  | "IYYY" => of (dfm_nd 4 (Z.abs iy) fm)
+  | "IYY" => of (dfm_nd 3 (Z.abs (Z.rem iy 1000)) fm)
+  | "IY" => of (dfm_nd 2 (Z.abs (Z.rem iy 100)) fm)
+  | "I" => of (dfm_nd 1 (Z.abs (Z.rem iy 10)) fm)
+  | "X" => DR_Ok (if Z.ltb 0 (dt_scale t) then chars "." else nil)
+  | _ => DR_Err "Incorrect value"
+  end%string.
+
+Fixpoint dfm_print (t : dfm_time) (fm : bool) (es : list dfm_elem) : dfm_res :=
+  match es with
+  | nil => DR_Ok nil
+  | DE_Sep l :: r | DE_Lit l :: r =>
+    match dfm_print t fm r with DR_Ok o => DR_Ok (l ++ o) | e => e end
+  | DE_Pat p u1 u2 :: r =>
+    if String.eqb p "FM" then dfm_print t true r else
+    match dfm_one t fm p (u1 && u2) u1 with
+    | DR_Ok o => match dfm_print t fm r with DR_Ok o' => DR_Ok (o ++ o') | e => e end
+    | e => e
+    end
+  end.
+
+(** a format of more than 78 characters, or a result of more than 100, fails *)
+Definition dfm_to_char (fmt : string) (t : dfm_time) : value :=
+  let s := chars fmt in
+  if Nat.ltb 78 (List.length s) then Value_Err "date format is too long for internal buffer" else
+  match dfm_parse (List.length s) s with
+  | None => Value_Err "Incorrect value"
+  | Some es =>
+    match dfm_print t false es with
+    | DR_Ok o => if Nat.ltb 100 (List.length o) then Value_Err "date format is too long for internal buffer"
+                 else Value_string (Some (string_of_list_ascii o))
+    | DR_Err m => Value_Err m
+    end
+  end.
+
+(** [TO_CHAR]: [concat] gives the text of a value (the one-argument form) *)
+Definition ob_to_char (concat : list value -> value) (l : list value) : value :=
+  let num_of (v : value) : option (Qc * bool) :=
+    match v with
+    | Value_F (Some (q, k)) =>
+      if Nat.leb (Nat.div (Nat.modulo k 10) 2) 1 then
+        (* a double is first written with its shortest digits ([ob_gcvt_strict]) *)
+        let (dd, e) := IEEE.shortest (if Nat.odd k then IEEE.binary32 else IEEE.binary64) q in
+        let a := Q2Qc (if Z.leb 0 e then Qmake (dd * 10 ^ e) 1 else Qmake dd (Z.to_pos (10 ^ (- e)))) in
+        Some (if Qc_lt_bool q (Qc_of_Z 0) then Qcopp a else a, true)
+      else None
+    | _ => match lenient v with Some n => Some (Qc_of_num n, false) | None => None end
+    end in
+  match l with
+  | v :: nil => if is_null v then Value_string None
+                else match v with Value_string _ => v | _ => concat (v :: nil) end
+  | v :: f :: nil =>
+    if is_null v || is_null f then Value_string None else
+    match text_of f with
+    | None => Value_string None
+    | Some fmt =>
+      match dfm_of_value v with
+      | Some t => if String.eqb fmt "" then concat (v :: nil) else dfm_to_char fmt t
+      | None => if String.eqb fmt "" then Value_Err "Invalid argument" else
+                match num_of v with
+                | Some (q, d) => nfm_to_char fmt q d
+                | None => Value_Err "invalid number format model"
+                end
+      end
+    end
+  | _ => Value_Err "wrong number of arguments"
+  end.
+
+Local Open Scope string_scope.
+Local Open Scope Z_scope.
+
 (** two JSON values are the same element ([MEMBER OF]): numbers by their value, the rest by its normalized
     text *)
 Definition json_same (a b : json) : bool :=
@@ -613,6 +1279,7 @@ Definition ob_my_funs (eq3 : value -> value -> bool3) (base : string -> option (
      ("round", ob_round false (b "round"))
   :: ("truncate", ob_round true (b "truncate"))
   :: ("nvl", b "ifnull")
+  :: ("to_char", ob_to_char (b "concat"))
   :: ("lnnvl", fun l => match l with
                         | v :: nil => Value_Z (Some (match my_truth v with true3 => 0 | _ => 1 end))
                         | _ => Value_Err "Incorrect parameter count in the call to native function 'lnnvl'" end)
