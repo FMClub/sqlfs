@@ -1,0 +1,176 @@
+# Group 2 of the collections of OceanBase (docs/COLLECTIONS.md, ObCollSet.v): the search, set, aggregate and
+# arithmetic functions of arrays, the aggregate array_agg, the table function unnest and `= ANY (array)`.
+# Run by probe.py; the recorded output is collections-set.result (gen_cases.py: Test_OB442_collections_set.v).
+CREATE TABLE t (id INT, a INT, b VARCHAR(10), c DOUBLE);
+INSERT INTO t VALUES (1, 2, 'x', 1.5), (2, 1, NULL, NULL), (3, NULL, 'y', 2.5), (4, 2, 'x', 0.5);
+# array_contains: the element is converted with the elements to their common type
+SELECT array_contains([1,2,3], 2), array_contains([1,2,3], 6), array_contains([1,2,NULL], NULL), array_contains([1,2], NULL), array_contains(NULL, 1), array_contains(NULL, NULL);
+SELECT array_contains([1,2], 1.0), array_contains([1,2], 1.5), array_contains([1,2], '1'), array_contains([1], '01'), array_contains([1], 'a'), array_contains(['1'], 1), array_contains(['01'], 1);
+SELECT array_contains(['hello', 'hi'], 'hel'), array_contains(['hello', 'hi'], 'hi'), array_contains(['a'], 'A'), array_contains(['a '], 'a'), array_contains(['1.5'], 1.5), array_contains([1.5], '1.5');
+SELECT array_contains([0.1], 0.1), array_contains([0.1], CAST(0.1 AS DOUBLE)), array_contains([1], 0.1), array_contains([1], 1.00000001), array_contains([1], 1.0000000001), array_contains([16777217], 16777217.0);
+SELECT array_contains([CAST(0.1 AS FLOAT)], 0.1), array_contains([CAST(0.1 AS FLOAT)], 0.100000001), array_contains([CAST(0.1 AS FLOAT)], 0.1000000001), array_contains([CAST(0.1 AS FLOAT)], CAST(0.1 AS DOUBLE)), array_contains([1.5], CAST(1.5 AS FLOAT));
+SELECT array_contains([1], TRUE), array_contains([1], CAST(1 AS UNSIGNED)), array_contains([CAST(1 AS UNSIGNED)], 1), array_contains([18446744073709551615], 18446744073709551615);
+SELECT array_contains([[1,2],[3,4]], [3.0,4.0]), array_contains([[1,2],[3]], [3]), array_contains([[1,2],[3]], ['3']), array_contains([[1,2],NULL], NULL), array_contains([[1,NULL]], [1,NULL]), array_contains([[1,2]], [2,1]);
+SELECT array_contains([[1,2]], 1);
+SELECT array_contains([1,2], [1]);
+SELECT array_contains(1, 1);
+SELECT array_contains('[1,2]', 1);
+SELECT array_contains([1], DATE '2020-01-01');
+SELECT array_contains([1]);
+# array_contains_all and array_overlaps: two arrays, converted to their common type
+SELECT array_contains_all([1,2,3], [2]), array_contains_all([2], [1,2,3]), array_contains_all([1,2], [2,2,1]), array_contains_all([1,2,3], NULL), array_contains_all(NULL, [1]), array_contains_all(NULL, NULL);
+SELECT array_contains_all([1,NULL], [NULL]), array_contains_all([1], [NULL]), array_contains_all([1,2,3], [2.0]), array_contains_all([1,2], [1.5]), array_contains_all([1,2], ['1']), array_contains_all(['a'], [1]);
+SELECT array_contains_all(['hello', 'hi'], ['hi']), array_contains_all([[1,2],[3,4]], [[3.0,4.0]]), array_contains_all([['hello', 'world'], ['hi', 'what'], ['are you?']], [['are you?']]), array_contains_all([[1,2]], [[2,1]]);
+SELECT array_contains_all([0.1], [CAST(0.1 AS FLOAT)]), array_contains_all([1], [1.00000001]), array_contains_all([1], array_remove([1], 1));
+SELECT array_contains_all([1], [[1]]);
+SELECT array_contains_all([[1]], [1]);
+SELECT array_contains_all([1], 1);
+SELECT array_overlaps([1,2,3], [2]), array_overlaps([1,2,3], NULL), array_overlaps(NULL, [1]), array_overlaps([1,2,3], [2.0]), array_overlaps([1.1,2.2,3.3], [2.2]), array_overlaps(['hello', 'hi'], ['hi']);
+SELECT array_overlaps([[1,2],[3,4]], [[3,4]]), array_overlaps([[1,2],[3,4]], [[3.0,4.0]]), array_overlaps([1], [2]), array_overlaps([1,NULL], [NULL]), array_overlaps([1], [NULL]), array_overlaps([1], ['1']), array_overlaps(['x'], [1.5]);
+SELECT array_overlaps([1.5], [CAST(1.5 AS FLOAT)]), array_overlaps([1], [1.00000001]), array_overlaps([1,2], array_remove([1], 1));
+SELECT array_overlaps([1], [[1]]);
+SELECT array_overlaps([1], 1);
+# array_position: the first position, 0 when absent
+SELECT array_position([1,2,3], 2), array_position([1,2,2], 2), array_position([1,2], 5), array_position([1,NULL], NULL), array_position([1,2], NULL), array_position(NULL, 1);
+SELECT array_position(['a','b'], 'b'), array_position([1,2], 2.0), array_position([1,2], 1.5), array_position([1.5], '1.5'), array_position(['1'], 1), array_position([1,2], '2');
+SELECT array_position([0.1], 0.1), array_position([CAST(0.1 AS FLOAT)], 0.1), array_position([[1],[2],[2]], [2.0]), array_position([[1],NULL], NULL);
+SELECT array_position([[1]], 1);
+SELECT array_position([1], [1]);
+SELECT array_position(1, 1);
+SELECT array_position([1], 'a', 2);
+# = ANY (array): array_contains
+SELECT 2 = ANY([1,2,3]), 6 = ANY([1,2,3]), 'hel' = ANY(['hello', 'hi']), 'hi' = ANY(['hello', 'hi']), [3.0,4.0] = ANY([[1,2],[3,4]]);
+SELECT 1 = ANY([1,2]), NULL = ANY([1,NULL]), NULL = ANY([1]), 1 = ANY(NULL), '1' = ANY([1]), 1.5 = ANY([1,2]);
+SELECT 1 = ANY(1);
+SELECT [1] = ANY([1]);
+SELECT id FROM t WHERE a = ANY([1,3]) ORDER BY id;
+# array_distinct: the NULL first, then the elements in the order of their first occurrence
+SELECT array_distinct([1,2,1,NULL,NULL,3]), array_distinct(NULL), array_distinct(['b','a','b',NULL]), array_distinct([[1],[2],[1]]), array_distinct([1.5,1.50,2]);
+SELECT array_distinct(['a','A','a ']), array_distinct([[1,NULL],[1,NULL],NULL,NULL]), array_distinct(array_remove([1], 1)), array_distinct([2,2,2]);
+SELECT array_distinct(1);
+SELECT array_distinct([1], [2]);
+# array_remove: the elements equal to the value, converted to the common type (which is that of the result)
+SELECT array_remove([1,2,1,3], 1), array_remove([1,NULL,2,NULL], NULL), array_remove(NULL, 1), array_remove([1,2], 1.0), array_remove([1,2], 5), array_remove([1], 1);
+SELECT array_remove([1,2], '1'), array_remove(['a','b'], 'a'), array_remove(['1','2'], 1), array_remove(['a','b'], 1), array_remove([1,2], 1.5), array_remove([1.5,2], 1.5), array_remove([1.5], 1);
+SELECT array_remove([[1],[2]], [1.0]), array_remove([[1],NULL], NULL), array_remove([[1],[2],[1]], [1]), array_remove([0.1], CAST(0.1 AS FLOAT)), array_remove([CAST(0.5 AS FLOAT), 1.5], 0.5);
+SELECT array_remove([[1]], 1);
+SELECT array_remove([1], [1]);
+SELECT array_remove(1, 1);
+# array_compact: the consecutive duplicates
+SELECT array_compact([1,1,2,2,1,NULL,NULL,3]), array_compact(NULL), array_compact(['a','a','b']), array_compact([[1],[1],[2]]), array_compact([1.0, 1, 2]);
+SELECT array_compact([NULL,NULL,1,NULL]), array_compact([[1,NULL],[1,NULL],NULL,NULL,[1]]), array_compact(array_remove([1], 1));
+SELECT array_compact(1);
+# array_sort: ascending, the NULLs last, the strings byte by byte; arrays of arrays are not supported
+SELECT array_sort([3,1,NULL,2]), array_sort(['b','a','B',NULL]), array_sort(NULL), array_sort([1.5,-1,0]), array_sort([NULL,NULL]);
+SELECT array_sort(['a ','a','']), array_sort(['ab','b','B','_']), array_sort([0.1, CAST('1e-7' AS DOUBLE), 10]), array_sort(array_remove([1], 1)), array_sort([CAST(2 AS UNSIGNED), CAST(1 AS UNSIGNED)]);
+SELECT array_sort([[2],[1]]);
+SELECT array_sort(1);
+# array_union, array_intersect, array_except
+SELECT array_union([1,2], [2,3]), array_union([1,NULL], [NULL,2]), array_union([1], [2], [3,1]), array_union([1], NULL), array_union(NULL, NULL), array_union(NULL, [1]);
+SELECT array_union(array_remove([1], 1), [2,NULL,2]), array_union(['b'], ['a','b']), array_union([1], [1.5]), array_union([1], ['a']), array_union([[1]], [[2],[1.0]]), array_union([NULL,[1]], [[1],NULL]);
+SELECT array_union([3,1,3], [1]), array_union([1], [CAST(1 AS FLOAT)]), array_union([CAST(1 AS UNSIGNED)], [2]);
+SELECT array_union([1]);
+SELECT array_union([1], [[1]]);
+SELECT array_union([1], 1);
+SELECT array_intersect([1,2,3], [3,2]), array_intersect([1,NULL], [NULL,1]), array_intersect([2,1,1], [1,2,2], [1,2]), array_intersect([1], NULL), array_intersect([1], array_remove([1], 1));
+SELECT array_intersect([1,2], [1.0,2.5]), array_intersect(['a','b'], ['b']), array_intersect([[1],NULL,[2],[1]], [[2],[1],NULL]), array_intersect([1,NULL], [1]), array_intersect([1,2], [2,1], [1]), array_intersect([3,2,1], [1,2,3]);
+SELECT array_intersect([NULL,1], [1,NULL]), array_intersect([1,NULL,2], [2,NULL], [NULL,2]), array_intersect(['a',NULL], [NULL,'a']), array_intersect([[1],NULL], [NULL,[1]]), array_intersect([CAST(0.1 AS FLOAT)], [0.1]);
+SELECT array_intersect([1,2]);
+SELECT array_intersect([1], ['a'], [[1]]);
+SELECT array_except([1,2,3,1], [2]), array_except([1,NULL,1], [3]), array_except([1,NULL], [NULL]), array_except([1], NULL), array_except(NULL, [1]), array_except([1,2], [1.0]);
+SELECT array_except([[1],NULL,[2],[1]], [[2]]), array_except(['a','b','a'], ['c']), array_except([1,2], ['1']), array_except([2,NULL,1], array_remove([1], 1)), array_except(array_remove([1], 1), [1]);
+SELECT array_except([[1],NULL], array_remove([[1]], [1])), array_except([0.1], [CAST(0.1 AS FLOAT)]), array_except([3,NULL,3,1,NULL], [1]);
+SELECT array_except([1], [1], [1]);
+SELECT array_except([1], 1);
+# array_sum, array_avg, array_min, array_max
+SELECT array_sum([1,2,NULL]), array_sum([1.5,2]), array_sum(NULL), array_sum([NULL]), array_sum([0.1,0.2]), array_sum([-1,-2]), array_sum(array_remove([1], 1));
+SELECT array_sum([CAST(0.1 AS FLOAT), CAST(0.2 AS FLOAT)]), array_sum([CAST(1 AS UNSIGNED), CAST(2 AS UNSIGNED)]), array_sum([CAST(1 AS UNSIGNED), NULL]), array_sum([CAST(1.5 AS FLOAT)]);
+SELECT array_sum([9223372036854775807, 1]);
+SELECT array_sum([-9223372036854775807, -2]);
+SELECT array_sum([CAST('1e308' AS DOUBLE), CAST('1e308' AS DOUBLE)]);
+SELECT array_sum(['1','2']);
+SELECT array_sum([[1]]);
+SELECT array_sum(1);
+SELECT array_avg([1,2]), array_avg([1,2,NULL]), array_avg(NULL), array_avg([NULL]), array_avg([1,2,4]), array_avg([0.1,0.2]), array_avg(array_remove([1], 1));
+SELECT array_avg([CAST(0.1 AS FLOAT)]), array_avg([1,2,3,4,5,6,7]), array_avg([CAST(1 AS UNSIGNED), CAST(2 AS UNSIGNED)]), array_avg([1, 2, 2]);
+SELECT array_avg([9223372036854775807, 9223372036854775807]);
+SELECT array_avg(['1']);
+SELECT array_avg([[1]]);
+SELECT array_min([3,1,NULL]), array_max([3,1,NULL]), array_min(NULL), array_max([NULL]), array_min(['b','a']), array_max(['b','a','B']), array_min([1.5,-2]), array_max([CAST(0.1 AS FLOAT)]);
+SELECT array_max(['a','b',NULL]), array_min([NULL,'b']), array_max([-0.5, 0.25]), array_min(array_remove([1], 1)), array_max([CAST(1 AS UNSIGNED), NULL]), array_max([1,2]) + 1;
+SELECT array_max([[1]]);
+SELECT array_min(1);
+# array_difference: 0, then the differences of the consecutive elements (BIGINT for the integers)
+SELECT array_difference([1,4,9]), array_difference(NULL), array_difference([1.5,1]), array_difference([5]), array_difference([0.1, 0.3]), array_difference(array_remove([1], 1));
+SELECT array_difference([CAST(5 AS UNSIGNED), CAST(1 AS UNSIGNED)]), array_difference([CAST(0.5 AS FLOAT), CAST(2 AS FLOAT)]), array_difference([-1, 9223372036854775806]);
+SELECT array_difference([1,NULL,3]);
+SELECT array_difference(['1']);
+SELECT array_difference([[1]]);
+SELECT array_difference([-9223372036854775808, 9223372036854775807]);
+SELECT array_difference([CAST('-1e308' AS DOUBLE), CAST('1e308' AS DOUBLE)]);
+# the arithmetic of arrays: + and - element by element in the common type, * in FLOAT
+SELECT [1,2] + [3,4], [1,2] - [3,4], [1.5] + [1], [1] + [1.5], [[1],[2,3]] - [[1],[1,1]], [1] + NULL, NULL + [1];
+SELECT [1] + [CAST(1 AS UNSIGNED)], [CAST(1 AS UNSIGNED)] + [CAST(2 AS UNSIGNED)], [CAST(5 AS UNSIGNED)] - [1], [0.5] - [CAST(0.25 AS FLOAT)], [0.1] + [0.2], [CAST(0.5 AS FLOAT)] + [CAST(0.25 AS FLOAT)];
+SELECT [1,2] * [3,4], [1.5] * [1.5], [2] * [CAST(0.5 AS FLOAT)], [1] * NULL, NULL * [1], [CAST('1e-7' AS DOUBLE)] * [1];
+SELECT [1,2] + [3];
+SELECT [1,NULL] + [1,2];
+SELECT [[1],NULL] + [[1],[2]];
+SELECT [1] + 1;
+SELECT ['a'] + ['b'];
+SELECT [1] - ['1'];
+SELECT [9223372036854775807] + [1];
+SELECT [-9223372036854775807] - [2];
+SELECT [CAST(1 AS UNSIGNED)] - [CAST(2 AS UNSIGNED)];
+SELECT [CAST('1e308' AS DOUBLE)] + [CAST('1e308' AS DOUBLE)];
+SELECT [1] / [2];
+SELECT [[1]] * [[2]];
+SELECT [1, NULL] * [1, 2];
+SELECT [1] * [1, 2];
+SELECT [1] * 2;
+# array_agg: the values of the group, in the order of the rows (or of its ORDER BY); NULL for no row. Without an
+# ORDER BY over a table, the order is that of the rows, which the model does not keep: the translator skips them
+SELECT array_agg(a) FROM t;
+SELECT array_agg(b), array_agg(c) FROM t;
+SELECT array_agg(a ORDER BY id), array_agg(b ORDER BY id), array_agg(c ORDER BY id DESC) FROM t;
+SELECT array_agg(a ORDER BY a) FROM t;
+SELECT array_agg(a ORDER BY a DESC) FROM t;
+SELECT array_agg(a ORDER BY c) FROM t;
+SELECT array_agg(DISTINCT a) FROM t;
+SELECT b, array_agg(id) FROM t GROUP BY b ORDER BY b;
+SELECT b, array_agg(id ORDER BY id) FROM t GROUP BY b ORDER BY b;
+SELECT array_agg(a) FROM t WHERE a > 5;
+SELECT array_agg(1), array_agg(NULL), array_agg('a'), array_agg(1.5), array_agg([1,2]);
+SELECT array_agg([a]) FROM t;
+SELECT array_agg([a] ORDER BY id) FROM t;
+SELECT array_agg(DATE '2020-01-01');
+SELECT array_contains(array_agg(a), 1), array_sum(array_agg(a)) FROM t;
+SELECT array_contains(array_agg(a ORDER BY id), 1), array_sum(array_agg(a ORDER BY id)) FROM t;
+# unnest: one row per element; several arrays side by side, the shorter ones padded with NULL
+SELECT * FROM unnest([1,2,3]) AS u(x);
+SELECT * FROM unnest([1,NULL,3]) AS u(x);
+SELECT x FROM unnest(['a','b']) AS u(x);
+SELECT * FROM unnest([1,2], ['a','b','c']) AS u(x, y);
+SELECT * FROM unnest([[1,2],[3]]) AS u(x);
+SELECT x + 1 FROM unnest([1,2]) AS u(x);
+SELECT * FROM unnest(array_remove([1], 1)) AS u(x);
+SELECT * FROM unnest(NULL) AS u(x);
+SELECT * FROM unnest(1) AS u(x);
+SELECT t.id, u.x FROM t, unnest([t.a, 10]) AS u(x) ORDER BY t.id, u.x;
+SELECT SUM(x) FROM unnest([1,2,3]) AS u(x);
+# held-out probes, written after the model
+SELECT array_contains([[1,2],[3]], [1,2.0]), array_position([3,2,1,2], 2), array_position(['x',NULL,'y'], 'y'), array_overlaps(['a','b'], ['c','b']), array_contains_all([[1],[2]], [[2],[2]]);
+SELECT array_remove([3,NULL,3], 3), array_remove([[1,2],[1]], [1,2]), array_distinct([3,3,NULL,1,3]), array_compact([2,2,NULL,NULL,2]), array_sort([2.5,-3,NULL,0.5]);
+SELECT array_union([2,1], [NULL], [1,3,NULL]), array_intersect([5,4,3], [3,4], [4,3,5]), array_except([[2],[1],[2]], [[1]]), array_except(['b','a',NULL], ['a']);
+SELECT array_sum([1,-1,7]), array_avg([2,NULL,4,NULL]), array_min([2.5,-0.5,NULL]), array_max(['abc','abd','ab']), array_difference([10,7,7,20]), array_difference([2.5,1,0.25]);
+SELECT [[1,2],[3]] + [[10,20],[30]], [5,6] - [1.5,2.5], [2,3] * [4,5], array_sum([1,2] + [3,4]);
+SELECT 3 = ANY(array_remove([1,2,3], 3)), 'b' = ANY(['a','b']), array_contains(array_union([1], [2]), 2);
+SELECT array_sum([4611686018427387904, 4611686018427387904]);
+SELECT array_sort(['b', 'a'], 1);
+SELECT [1,2] - [[1],[2]];
+SELECT t.id, u.x FROM t, unnest(array_remove([1,2,3], t.id)) AS u(x) ORDER BY t.id, u.x;
+SELECT array_agg(c ORDER BY c DESC), array_agg(b ORDER BY b, id) FROM t;
+SELECT id, array_sum(array_agg(a ORDER BY id)) FROM t GROUP BY id ORDER BY id;
+# the constructor of arrays of arrays of different element types (ObCollections.v, join_elem_type)
+SELECT [[2],[1.0]], [[1],['a']], [[1],[CAST(0.5 AS FLOAT)]], [[CAST(1 AS UNSIGNED)],[-1]], [[[1]],[[2.5]]], [[1],NULL,[0.5]];
+SELECT [[1],[[1]]];
+SELECT array_contains([1], 1.00000001), array_contains([CAST(0.5 AS FLOAT)], 0.50000001), array_contains([CAST(0.5 AS FLOAT)], 0.500000001);

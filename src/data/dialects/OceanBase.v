@@ -1984,7 +1984,7 @@ Definition ob_my_vs (d : vsem) : vsem :=
   let funs := (ob_coll_funs (vs_symb d) ++ ob_my_funs (vs_eq3 d) (vs_symb d))%list in
   {| vs_name := vs_name d; vs_pred := ob_coll_pred d;
      vs_symb := fun s => match string_assoc _ s funs with Some f => Some f | None => vs_symb d s end;
-     vs_agg := vs_agg d;
+     vs_agg := fun s => match ob_coll_set_agg s with Some f => Some f | None => vs_agg d s end;
      vs_is_null := vs_is_null d; vs_truth := vs_truth d; vs_of_truth := vs_of_truth d; vs_eq3 := vs_eq3 d;
      vs_order := vs_order d; vs_canon := vs_canon d; vs_nulls_smallest := vs_nulls_smallest d;
      vs_supports := vs_supports d;
@@ -1995,7 +1995,8 @@ Definition ob_my_vs (d : vsem) : vsem :=
      vs_tmp_store := vs_tmp_store d; vs_merge_subquery_items := vs_merge_subquery_items d;
      vs_tmp_dedup := vs_tmp_dedup d;
      (* the tuples of the elements to which a lambda is applied ([E_Lambda], [ObCollLambda.v]) *)
-     vs_table_fun := (fun s => if String.eqb s lambda_rows then Some ob_lambda_rows else vs_table_fun d s);
+     vs_table_fun := (fun s => if String.eqb s lambda_rows then Some ob_lambda_rows
+                               else match ob_coll_set_table_fun s with Some f => Some f | None => vs_table_fun d s end);
      vs_of_rat := vs_of_rat d;
      (* a [FLOAT] is written with 6 significant digits ([ob_flt_text]): [CAST(16777217 AS FLOAT)] is [16777200] *)
      vs_client := fun v => match ob_flt_text v with Some t => Cell_Number t | None => vs_client d v end |}.

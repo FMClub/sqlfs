@@ -104,3 +104,36 @@ result NULL, and two arrays of different lengths are an error.
 | `array_filter` | `array_filter((x1, ..., xn) -> e, a1, ..., an)`: the elements of `a1` where `e` is a nonzero integer; `e` must be an integer (a string or a decimal is an error) | `ob_expr_array_filter.cpp` |
 | `array_sortby` | `array_sortby((x1, ..., xn) -> e, a1, ..., an)`: the elements of `a1` sorted by the values of `e`, ascending, NULL keys last (numbers by value, strings byte by byte), equal keys in their order; an array key or a date is an error | `ob_expr_array_sortby.cpp` |
 | `array_first` | `array_first((x1, ..., xn) -> e, a1, ..., an)`: the first element of `a1` where `e` is a nonzero integer, NULL when none; a NULL value of `e` before the match is an error | `ob_expr_array_first.cpp` |
+
+## Collections, group 2: search, set, aggregate and arithmetic of arrays (`ObCollSet.v`)
+
+Checked on the same server by `tools/spec/oceanbase/collections-set.test` (answers in
+`tools/spec/oceanbase/4.4.2.1/collections-set.result`, checked by `src/testing/Test_OB442_collections_set.v`, which
+finds no difference). See `docs/COLLECTIONS.md` for the values. The common
+type of two element types (`calc_join`, `ObExprResultTypeUtil::get_array_calc_type`): a string when one is a string,
+`BIGINT` for two integers (an unsigned integer above the range of `BIGINT` becomes its largest value), `DOUBLE`
+otherwise; an array of arrays never meets an array of scalars ("array type mismatch"). A decimal searched in an array
+is a `FLOAT` up to 9 digits, a `DOUBLE` otherwise (`ObArrayExprUtils::deduce_array_type`). Two NULL elements are
+equal; strings are compared byte by byte.
+
+| Function | Semantics | Source |
+|---|---|---|
+| `array_contains` | `array_contains (a, e)`: 1 when an element of `a` equals `e` in their common type, 0 otherwise; `e` NULL: whether `a` has a NULL; `a` NULL: NULL; a scalar in an array of arrays, an array in an array of scalars, a first argument which is not an array, a type which is not an element type are errors. `e = ANY (a)` is the same | `ob_expr_array_contains.cpp`; page "array judgment functions" |
+| `array_contains_all` | 1 when every element of the second array (NULL included) is in the first, in their common type; NULL when one is NULL | `ob_expr_array_contains_all.cpp` |
+| `array_overlaps` | 1 when an element of the second array (NULL included) is in the first; NULL when one is NULL | `ob_expr_array_overlaps.cpp` |
+| `array_position` | the position (from 1) of the first element equal to the value (a NULL value: the first NULL), 0 when there is none; NULL for a NULL array | `ob_expr_array_position.cpp` |
+| `array_distinct` | the NULL first when there is one, then the other elements in the order of their first occurrence | `ob_expr_array_distinct.cpp`, `ObArrayFixedSize::distinct`, `ObArrayNested::distinct` |
+| `array_remove` | the elements which are not equal to the value; the array is converted to the common type, which is the type of the result (`array_remove([1,2], '1')` is `["2"]`) | `ob_expr_array_remove.cpp` |
+| `array_compact` | the array without its consecutive duplicates | `ob_expr_array_compact.cpp` |
+| `array_sort` | ascending, the NULLs last, strings byte by byte; an array of arrays is an error | `ob_expr_array_sort.cpp`, `ob_expr_array_sortby.cpp` (`index_sort`) |
+| `array_union` | two arrays or more, converted to their common type: their elements in order without duplicates (one NULL at most); NULL when one is NULL | `ob_expr_array_union.cpp`, `unionize` |
+| `array_intersect` | two arrays or more: for arrays of scalars, the elements of the last array which are in every array, in its order, without duplicates (empty when an array is empty); for arrays of arrays, the distinct elements of the first (NULL first) which are in every other | `ob_expr_array_intersect.cpp`, `ObArrayFixedSize::intersect`, `ObArrayNested::intersect` |
+| `array_except` | the elements of the first array which are not in the second, without duplicates: the NULL at its first position for arrays of scalars, first for arrays of arrays | `ob_expr_array_except.cpp`, `except` |
+| `array_sum` | the sum of the elements which are not NULL, checked at each step: `BIGINT` (`BIGINT UNSIGNED`) for the integers, out of range an error; a double for `FLOAT` and `DOUBLE` (each addition rounded to a double); 0 for no element; strings and arrays of arrays are errors | `ob_expr_array_sum.cpp`, `calc_array_sum` |
+| `array_avg` | the sum (as `array_sum`), converted to a double, divided by the number of elements, the NULLs included; 0 for an empty array | `ob_expr_array_avg.cpp` |
+| `array_min`, `array_max` | the least, the greatest element which is not NULL, of the element type; NULL when there is none; an array of arrays is an error | `ob_expr_array_max.cpp` |
+| `array_difference` | 0, then the difference of each element and the one before it: `BIGINT` for the integers (checked), `FLOAT`, `DOUBLE` for the others; a NULL element, strings, arrays of arrays are errors | `ob_expr_array_difference.cpp` |
+| `+`, `-` on arrays | element by element in the common type, at every depth; the arrays must have the same shape and no NULL element; a range overflow, a string element, an array and a scalar are errors; NULL when a side is NULL. A vector is left to the vectors (group 5) | `ob_expr_add.cpp`, `ob_expr_minus.cpp`, `ObArrayExprUtils::raw_check_add` |
+| `*` on arrays | both arrays converted to `ARRAY(FLOAT)` (as the vectors): the products of the elements in `FLOAT`; arrays of arrays, NULL elements, different lengths are errors. `/` on an array is an error | `ob_expr_mul.cpp`, `ObArrayExprUtils::calc_cast_type2` |
+| `array_agg` (aggregate) | the array of the values of the group, in the order of the rows or of its `ORDER BY`; NULL for no row | `ob_aggregate_processor.cpp` |
+| `unnest` (table function) | a row for each position of the arrays, their elements side by side, the shorter arrays padded with NULL; an argument which is not an array (NULL included) is an error | `ob_table_function` (`unnest`) |

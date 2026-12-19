@@ -131,16 +131,27 @@ Definition join_scalar (a b : string) : string :=
 (** the element type of the arguments of [ARRAY]: the NULLs do not count; [TINYINT UNSIGNED] when every
     argument is NULL (the default of [deduce_array_element_type]); [None] when the arguments mix collections
     and scalars, or have a type which is not an element type *)
+(** the joined type of two element types: two arrays of the same depth give the array of the joined type of their
+    elements ([[[2],[1.0]]] is an [ARRAY(ARRAY(DOUBLE))], [[[1],['a']]] an [ARRAY(ARRAY(VARCHAR(262144)))]); an
+    array and a scalar, or arrays of different depths, have none *)
+Fixpoint join_types_n (n : nat) (a b : string) : option string :=
+  if String.eqb a b then Some a
+  else if is_vector_type a || is_vector_type b then None
+  else if is_array_type a && is_array_type b then
+    match n, paren_arg "ARRAY(" a, paren_arg "ARRAY(" b with
+    | S n', Some x, Some y => option_map (fun e => "ARRAY(" ++ e ++ ")") (join_types_n n' x y)
+    | _, _, _ => None
+    end
+  else if is_array_type a || is_array_type b then None
+  else Some (join_scalar a b).
+
 Definition join_elem_type (l : list value) : option string :=
   let ts := map elem_type_of (filter (fun v => negb (is_null v)) l) in
   match ts with
   | nil => Some "TINYINT UNSIGNED"
   | Some t :: r =>
     fold_left (fun acc o => match acc, o with
-                            | Some a, Some b =>
-                              if is_array_type a || is_vector_type a || is_array_type b || is_vector_type b
-                              then if String.eqb a b then Some a else None
-                              else Some (join_scalar a b)
+                            | Some a, Some b => join_types_n 8 a b
                             | _, _ => None
                             end) r (Some t)
   | None :: _ => None
