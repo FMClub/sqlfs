@@ -7,7 +7,8 @@
     - the kind of a scalar element ([elem_type_of]), the type of the elements of an array of several values
       ([join_elem_type], after [ObArrayExprUtils::deduce_array_element_type]) and the conversion of a value to
       an element type ([conv_elem]);
-    - the constructor [ARRAY (e1, ..., en)] and [[e1, ..., en]] ([ob_array], [ob_expr_array.cpp]);
+    - the constructor [ARRAY (e1, ..., en)] and [[e1, ..., en]] ([ob_array], [ob_expr_array.cpp]; a map is not an
+      element: "Invalid data type for the operation");
     - the equality of two collections ([coll_eq3]: [=], [!=] and [<>]; the other comparisons are errors,
       [coll_cmp_error]).
     The functions of the collections are in the tables of the files of their groups, which [OceanBase.v]
@@ -128,6 +129,23 @@ Definition join_scalar (a b : string) : string :=
   if is_int_type a && is_int_type b then (if String.eqb a b then a else "BIGINT")
   else if Nat.leb (elem_rank a) (elem_rank b) then b else a.
 
+(** the element type of the arrays of two element types: arrays of the same depth, their scalars joined
+    ([join_scalar]); [None] when the depths differ ("array type mismatch") *)
+Fixpoint join_elem (fuel : nat) (a b : string) : option string :=
+  match fuel with
+  | O => None
+  | S f =>
+    if String.eqb a b then Some a
+    else if is_array_type a && is_array_type b then
+      match coll_elem_type a, coll_elem_type b with
+      | Some ea, Some eb => match join_elem f ea eb with Some e => Some ("ARRAY(" ++ e ++ ")") | None => None end
+      | _, _ => None
+      end
+    else if (is_array_type a || is_array_type b || is_vector_type a || is_vector_type b || is_map_type a
+             || is_map_type b)%bool then None
+    else Some (join_scalar a b)
+  end.
+
 (** the element type of the arguments of [ARRAY]: the NULLs do not count; [TINYINT UNSIGNED] when every
     argument is NULL (the default of [deduce_array_element_type]); [None] when the arguments mix collections
     and scalars, or have a type which is not an element type *)
@@ -236,7 +254,10 @@ Definition err_invalid_type : value := Value_Err "Invalid data type for the oper
 Definition err_elem_type : value := Value_Err "array element type not supported".
 
 (** ** [ARRAY (e1, ..., en)] and [[e1, ..., en]] ([ObExprArray::eval_array]) *)
+Definition is_map (v : value) : bool := match v with Value_A (Some (t, _)) => is_map_type t | _ => false end.
+
 Definition ob_array (l : list value) : value :=
+  if existsb is_map l then err_invalid_type else
   match join_elem_type l with
   | Some t =>
     match conv_all t l with
@@ -439,36 +460,34 @@ Fixpoint coll_same (a b : list value) : bool :=
 
 Definition is_coll (v : value) : bool := match v with Value_A _ => true | _ => false end.
 
-(** the element type of the arrays of two element types: arrays of the same depth, their scalars joined
-    ([join_scalar]); [None] when the depths differ ("array type mismatch") *)
-Fixpoint join_elem (fuel : nat) (a b : string) : option string :=
-  match fuel with
-  | O => None
-  | S f =>
-    if String.eqb a b then Some a
-    else if is_array_type a && is_array_type b then
-      match coll_elem_type a, coll_elem_type b with
-      | Some ea, Some eb => match join_elem f ea eb with Some e => Some ("ARRAY(" ++ e ++ ")") | None => None end
-      | _, _ => None
-      end
-    else if (is_array_type a || is_array_type b || is_vector_type a || is_vector_type b || is_map_type a
-             || is_map_type b)%bool then None
-    else Some (join_scalar a b)
-  end.
+(** two lists of elements of the element types [ea] and [eb], converted to the element type of the two *)
+Definition elems_eq (ea : string) (la : list value) (eb : string) (lb : list value) : option bool :=
+  if String.eqb ea eb then Some (coll_same la lb)
+  else match join_elem 8 ea eb with
+       | Some e => match conv_all e la, conv_all e lb with
+                   | Some xa, Some xb => Some (coll_same xa xb)
+                   | _, _ => None
+                   end
+       | None => None
+       end.
 
+(** two maps: their keys, then their values ([map(1,2) = map('1',2)] is 1; the keys being sorted, the order in
+    which they were written does not matter); a map and an array are an error *)
 Definition coll_eq (a b : value) : option bool :=
   match a, b with
   | Value_A (Some (ta, la)), Value_A (Some (tb, lb)) =>
     if String.eqb ta tb then Some (coll_same la lb)
+    else if (is_map_type ta || is_map_type tb)%bool then
+      match map_parts a, map_parts b, map_types ta, map_types tb with
+      | Some (ka, va), Some (kb, vb), Some (kta, vta), Some (ktb, vtb) =>
+        match elems_eq kta ka ktb kb, elems_eq vta va vtb vb with
+        | Some x, Some y => Some (x && y)
+        | _, _ => None
+        end
+      | _, _, _, _ => None
+      end
     else match coll_elem_type ta, coll_elem_type tb with
-         | Some ea, Some eb =>
-           match join_elem 8 ea eb with
-           | Some e => match conv_all e la, conv_all e lb with
-                       | Some xa, Some xb => Some (coll_same xa xb)
-                       | _, _ => None
-                       end
-           | None => None
-           end
+         | Some ea, Some eb => elems_eq ea la eb lb
          | _, _ => None
          end
   (* a string is converted to the type of the collection ([ob_coll_of_text]): ['[1,2]' = array(1,2)] is 1 *)

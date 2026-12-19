@@ -137,3 +137,27 @@ equal; strings are compared byte by byte.
 | `*` on arrays | both arrays converted to `ARRAY(FLOAT)` (as the vectors): the products of the elements in `FLOAT`; arrays of arrays, NULL elements, different lengths are errors. `/` on an array is an error | `ob_expr_mul.cpp`, `ObArrayExprUtils::calc_cast_type2` |
 | `array_agg` (aggregate) | the array of the values of the group, in the order of the rows or of its `ORDER BY`; NULL for no row | `ob_aggregate_processor.cpp` |
 | `unnest` (table function) | a row for each position of the arrays, their elements side by side, the shorter arrays padded with NULL; an argument which is not an array (NULL included) is an error | `ob_table_function` (`unnest`) |
+
+## The maps (group 3 of the collections)
+
+`src/data/dialects/ObCollMap.v` (`ob_coll_map_funs`, `docs/COLLECTIONS.md`), checked on OceanBase CE 4.4.2.1 by
+`tools/spec/oceanbase/collections-map.test` (`src/testing/Test_OB442_collections_map.v`).
+
+| Function | Semantics | Source |
+|---|---|---|
+| `map` | `MAP (k1, v1, ..., kn, vn)`: a `MAP(k,v)` whose key type joins the keys and value type the values as `ARRAY` does (`TINYINT UNSIGNED` when all are NULL); the keys are sorted (numbers by value, strings byte by byte, a NULL key first) and a repeated key keeps its last value (`map(1,'a',1,'b')` is `{1:"b"}`); an odd count is "Incorrect parameter count", a collection as a key "collection type as map key not supported", a date "array element type not supported", values mixing collections and scalars "Invalid data type for the operation", a map as a value "Not supported feature or function" | `ob_expr_map.cpp` (`deduce_element_type`, `construct_key_array`); page `map` |
+| `map_keys` | the array of the keys of a map; NULL on NULL; an array is "Invalid data type for the operation", a scalar "Invalid argument" | `ob_expr_map_keys.cpp`; page `map_keys` |
+| `map_values` | the array of the values of a map, in the order of the keys; the same errors | `ob_expr_map_keys.cpp`; page `map_values` |
+
+The statements on collections (all the collection types): `=` and `!=` of two maps compare the keys, then the
+values, each converted to the type of the two sides (`map(1,2) = map('1',2)` is 1, `map(1,'x') = map(1,1)` is 0);
+a collection as a key of `ORDER BY`, `GROUP BY`, `PARTITION BY` or the `ORDER BY` of a window is "Invalid data type
+for the operation" (the `key_error` of the dialect), `MAX`, `MIN`, `JSON_ARRAYAGG` of a collection "Invalid
+argument", `SUM`, `AVG` and the variances "Not supported feature or function", `GROUP_CONCAT` and the bit
+aggregates "Invalid data type for the operation"; `DISTINCT`, `COUNT` and the set operations accept collections,
+and a column of a `UNION` of collections takes the type of them all (`array(1) UNION array('x')` is `["1"]`,
+`["x"]`; `array(1) UNION array(1.0)` is one row). Not modelled: the server rejects these statements when it
+compiles them, so an empty table fails too, where the model, which fails on a row, does not; it accepts them on a
+constant key (`SELECT array(1) ORDER BY 1`), which the model also does only when the sort has one row;
+`COUNT(DISTINCT c)` of a collection ("vector aggregation with distinct is not supported") and `c IN (SELECT ...)`
+("Invalid data type for the operation").

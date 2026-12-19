@@ -303,6 +303,9 @@ Every name of the tables of functions, predicates and aggregates, the files whic
 | `make_timestamp` | PostgreSQL.v | datetime.md |
 | `makedate` | MySQL.v | datetime.md |
 | `maketime` | MySQL.v | datetime.md |
+| `map` | ObCollMap.v | oceanbase.md |
+| `map_keys` | ObCollMap.v | oceanbase.md |
+| `map_values` | ObCollMap.v | oceanbase.md |
 | `max` | SQLite.v | aggregates.md |
 | `max_scalar` | SQLite.v | core.md |
 | `md5` | MySQL.v, PostgreSQL.v | strings.md |

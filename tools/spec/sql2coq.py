@@ -2028,7 +2028,9 @@ FUNS = {'date_add', 'date_sub', 'bin', 'oct', 'conv', 'crc32', 'inet_aton', 'ine
         # group 2 (ObCollSet.v)
         'array_contains', 'array_contains_all', 'array_overlaps', 'array_position', 'array_distinct', 'array_remove',
         'array_compact', 'array_sort', 'array_union', 'array_intersect', 'array_except', 'array_sum', 'array_avg',
-        'array_min', 'array_max', 'array_difference'}
+        'array_min', 'array_max', 'array_difference',
+        # group 3 (ObCollMap.v)
+        'map', 'map_keys', 'map_values'}
 # the array functions of OceanBase whose first argument is a lambda (ObCollLambda.v)
 LAMBDA_FUNS = {'array_map', 'array_filter', 'array_sortby', 'array_first'}
 ALIAS = {'ucase': 'upper', 'lcase': 'lower', 'character_length': 'char_length'}
@@ -3204,6 +3206,14 @@ def parse_create(toks):
                 elif t[0] == 'eof':
                     raise Skip('eof')
                 p.i += 1
+        elif ENGINE == 'mysql' and coll_column_start(p):
+            # a map column of OceanBase (ObCollMap.v): its type as DESC prints it
+            cname = p.ident()
+            ty = coll_type(p)
+            if not (p.op(',') or p.op(')')):
+                raise Skip('collection column option')
+            cols.append((cname, 'S'))
+            limits.append(('coll', ty))
         else:
             cname = p.ident()
             ty = p.ident().lower()
@@ -3305,6 +3315,152 @@ def parse_create(toks):
     return name, cols, limits
 
 
+def coll_column_start(p):
+    """a map column: NAME MAP(...) (the array columns are those of coll_column_type)"""
+    t1, t2 = p.peek(1), p.peek(2)
+    return t1[0] in ('id', 'kw') and t1[1].lower() == 'map' and t2 == ('op', '(')
+
+
+def coll_type(p):
+    """the type of a collection column as DESC prints it: MAP(INT,VARCHAR(10)), ARRAY(INT) (also INT[], ARRAY<INT>)"""
+    t = p.ident().upper()
+    if t == 'ARRAY':
+        close = '>' if p.eat_op('<') else (p.need_op('(') or ')')
+        res = 'ARRAY(%s)' % coll_type(p)
+        p.need_op(close)
+    elif t == 'MAP':
+        p.need_op('(')
+        k = coll_type(p)
+        p.need_op(',')
+        v = coll_type(p)
+        p.need_op(')')
+        res = 'MAP(%s,%s)' % (k, v)
+    else:
+        res = t
+        if p.op('(') and p.peek(1)[0] == 'num' and p.peek(2) == ('op', ')'):
+            res = '%s(%s)' % (t, p.peek(1)[1])
+            p.i += 3
+        if res.split('(')[0] not in COLL_ELEM_TYPES:
+            raise Skip('collection element type ' + res)
+    while p.op('[') and p.peek(1) == ('op', ']'):
+        p.i += 2
+        res = 'ARRAY(%s)' % res
+    return res
+
+
+COLL_ELEM_TYPES = {'TINYINT': 8, 'SMALLINT': 16, 'INT': 32, 'BIGINT': 64, 'VARCHAR': None}
+
+
+def coll_text(txt):
+    """the value of the text of a collection ('[1,"a",NULL]', '{1:"y"}'): lists, dicts as lists of pairs, ('num', t),
+    ('str', s), None"""
+    toks = re.findall(r'\s*("(?:[^"\\]|\\.)*"|-?[0-9][0-9.eE+-]*|NULL|null|[\[\]{}:,])', txt)
+    if ''.join(toks).replace(' ', '') != re.sub(r'\s', '', txt):
+        raise Skip('collection text')
+    toks = [t.strip() for t in toks]
+    pos = [0]
+
+    def val():
+        t = toks[pos[0]]
+        pos[0] += 1
+        if t in ('[', '{'):
+            out = []
+            end = ']' if t == '[' else '}'
+            if toks[pos[0]] == end:
+                pos[0] += 1
+                return out if t == '[' else ('map', out)
+            while True:
+                x = val()
+                if t == '{':
+                    if toks[pos[0]] != ':':
+                        raise Skip('collection text')
+                    pos[0] += 1
+                    x = (x, val())
+                out.append(x)
+                sep = toks[pos[0]]
+                pos[0] += 1
+                if sep == end:
+                    return out if t == '[' else ('map', out)
+                if sep != ',':
+                    raise Skip('collection text')
+        if t.lower() == 'null':
+            return None
+        if t.startswith('"'):
+            return ('str', re.sub(r'\\(.)', r'\1', t[1:-1]))
+        return ('num', t)
+    try:
+        v = val()
+    except IndexError:
+        raise Skip('collection text')
+    if pos[0] != len(toks):
+        raise Skip('collection text')
+    return v
+
+
+def coll_value(v, ty):
+    """the Coq value of the element v (coll_text) of the type ty; Skip when the server converts it in a way which
+    the translator does not follow"""
+    if ty.startswith('ARRAY('):
+        if v is None:
+            return 'NullValues.Value_A None'
+        if not isinstance(v, list):
+            raise Skip('collection value')
+        et = ty[6:-1]
+        return '(NullValues.Value_A (Some (%s, [%s])))' % (coq_str(ty), '; '.join(coll_value(x, et) for x in v))
+    if ty.startswith('MAP('):
+        if v is None:
+            return 'NullValues.Value_A None'
+        if not (isinstance(v, tuple) and v[0] == 'map'):
+            raise Skip('collection value')
+        depth, cut = 0, None
+        for k, c in enumerate(ty[4:-1]):
+            depth += c == '('
+            depth -= c == ')'
+            if c == ',' and depth == 0:
+                cut = k
+                break
+        kt, vt = ty[4:4 + cut], ty[5 + cut:-1]
+        if not kt.split('(')[0] in COLL_ELEM_TYPES:
+            raise Skip('map key type')
+        num = kt != 'VARCHAR' and not kt.startswith('VARCHAR(')
+        entries = {}
+        for key, val in v[1]:
+            if key is None:
+                kk = None
+            elif num:
+                if key[0] != 'num' or not re.fullmatch(r'-?[0-9]+', key[1]):
+                    raise Skip('map key')
+                kk = int(key[1])
+            else:
+                kk = key[1].encode()
+            entries.pop(kk, None)
+            entries[kk] = (key, val)
+        order = sorted(entries, key=lambda k: (k is not None, k if k is not None else 0))
+        keys = [coll_value(entries[k][0], kt) for k in order]
+        vals = [coll_value(entries[k][1], vt) for k in order]
+        return '(NullValues.Value_A (Some (%s, [(NullValues.Value_A (Some (%s, [%s]))); (NullValues.Value_A (Some (%s, [%s])))])))' \
+            % (coq_str(ty), coq_str('ARRAY(%s)' % kt), '; '.join(keys), coq_str('ARRAY(%s)' % vt), '; '.join(vals))
+    base = ty.split('(')[0]
+    if base == 'VARCHAR':
+        if v is None:
+            return 'NullS'
+        if not isinstance(v, tuple) or v[0] not in ('num', 'str'):
+            raise Skip('collection value')
+        if '(' in ty and len(v[1]) > int(ty[8:-1]):
+            raise Skip('truncation')
+        return 'VS %s' % coq_str(v[1])
+    if base in COLL_ELEM_TYPES:
+        if v is None:
+            return 'NullZ'
+        if not isinstance(v, tuple) or v[0] != 'num' or not re.fullmatch(r'-?[0-9]+', v[1]):
+            raise Skip('collection value')
+        bits = COLL_ELEM_TYPES[base]
+        if not -2 ** (bits - 1) <= int(v[1]) < 2 ** (bits - 1):
+            raise Skip('out of range')
+        return 'VZ (%s)' % v[1]
+    raise Skip('collection element type ' + ty)
+
+
 def literal(p):
     neg = p.eat_op('-')
     t = p.peek()
@@ -3323,6 +3479,13 @@ def literal(p):
 
 def conv_value(lit, kind, limit=None):
     """The Coq value which is stored, with the conversion of the column type."""
+    if isinstance(limit, tuple) and limit[0] == 'coll' and limit[1].startswith('MAP('):
+        # a map column of OceanBase: its text ('{1:"y"}', not JSON) read here (coll_value)
+        if lit[0] == 'null':
+            return 'NullValues.Value_A None'
+        if lit[0] != 'str':
+            raise Skip('number into map column')
+        return coll_value(coll_text(lit[1]), limit[1])
     if lit[0] == 'str' and isinstance(limit, tuple) and limit[0] == 'char' and len(lit[1]) > limit[1]:
         raise Skip('truncation')
     if lit[0] == 'str' and isinstance(limit, int) and len(lit[1]) > limit:

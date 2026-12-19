@@ -275,7 +275,7 @@ Lemma in_grouping_part : forall g gk rv imp rows gh t,
   exists u, In u rows /\ (t = u \/ t = err_row O u).
 Proof.
 intros g gk rv imp rows gh t H Ht.
-assert (K : In t (map (fun t => if existsb (is_error O) (gk t) then err_row O t else t) rows)).
+assert (K : In t (map (fun t => if existsb (key_fails O) (gk t) then err_row O t else t) rows)).
 { unfold grouping_part in H; destruct g as [ | l | ss | l | l].
   - destruct imp; apply in_map_iff in H; destruct H as [grp [<- Hg]]; simpl in Ht.
     + destruct Hg as [<- | []]; exact Ht.
@@ -520,7 +520,7 @@ Qed.
 
 Lemma flag_sorts : forall (keys : tuple * senv T relname -> list (value T)) rows s,
   (forall x, In x rows -> srow s (fst x)) ->
-  forall x, In x (map (fun x => if existsb (is_error O) (keys x) then (err_row O (fst x), snd x) else x) rows) ->
+  forall x, In x (map (fun x => if existsb (key_fails O) (keys x) then (err_row O (fst x), snd x) else x) rows) ->
   srow s (fst x).
 Proof.
 intros keys rows s H x Hx; apply in_map_iff in Hx; destruct Hx as [y [<- Hy]].

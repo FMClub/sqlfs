@@ -39,6 +39,7 @@ Notation scond := (SqlFull.scond T relname).
 
 Hypothesis Herr : forall v, is_error O v = false.
 Hypothesis Hpe : forall p l, pred_error O p l = false.
+Hypothesis Hke : forall v, key_error O v = false.
 Hypothesis Hcoerce : forall p ks l, cmp_coerce O p ks l = l.
 Hypothesis Hpred : forall p l, interp_pred O p l = interp_predicate T p l.
 Hypothesis Hfun : forall f l, interp_fun O f l = interp_symbol T f l.
@@ -1001,8 +1002,8 @@ rewrite <- sr_eq_g by exact Hh; do 2 f_equal.
 unfold grouping_part; cbv zeta; destruct lg' as [ | e lg']; [contradiction Hn; reflexivity | ].
 cbn iota; f_equal; rewrite group_on_spec; unfold gkeys_of.
 rewrite (map_ext_in _ (fun t => t)); [rewrite map_id; reflexivity | ].
-intros t _; replace (existsb (is_error O) _) with false; [reflexivity | ].
-symmetry; induction (map _ (e :: lg')) as [ | v l IH]; [reflexivity | simpl; rewrite Herr; exact IH].
+intros t _; replace (existsb (key_fails O) _) with false; [reflexivity | ].
+symmetry; induction (map _ (e :: lg')) as [ | v l IH]; [reflexivity | simpl; unfold key_fails; rewrite Herr, Hke; exact IH].
 Qed.
 
 
@@ -1984,8 +1985,8 @@ rewrite <- sr_eq_gR by exact Hh; do 2 f_equal.
 unfold grouping_part; cbv zeta; destruct lg' as [ | e lg']; [contradiction Hn; reflexivity | ].
 cbn iota; f_equal; rewrite group_on_spec; unfold gkeys_of.
 rewrite (map_ext_in _ (fun t => t)); [rewrite map_id; reflexivity | ].
-intros t _; replace (existsb (is_error O) _) with false; [reflexivity | ].
-symmetry; induction (map _ (e :: lg')) as [ | v l IH]; [reflexivity | simpl; rewrite Herr; exact IH].
+intros t _; replace (existsb (key_fails O) _) with false; [reflexivity | ].
+symmetry; induction (map _ (e :: lg')) as [ | v l IH]; [reflexivity | simpl; unfold key_fails; rewrite Herr, Hke; exact IH].
 Qed.
 
 

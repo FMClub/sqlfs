@@ -2061,8 +2061,8 @@ Lemma grouping_R' : forall g (gk' gk rv' rv : tuple T -> list (value T)) imp row
   Forall2 RG (grouping_part O (r_g g) gk' rv' imp rows') (grouping_part O g gk rv imp rows).
 Proof.
 intros g gk' gk rv' rv imp rows' rows Hgk Hrv H; unfold grouping_part; cbv zeta.
-assert (K : RL (map (fun t => if existsb (is_error O) (gk' t) then err_row O t else t) rows')
-               (map (fun t => if existsb (is_error O) (gk t) then err_row O t else t) rows)).
+assert (K : RL (map (fun t => if existsb (key_fails O) (gk' t) then err_row O t else t) rows')
+               (map (fun t => if existsb (key_fails O) (gk t) then err_row O t else t) rows)).
 { apply (F2_map2 _ _ _ _ _ _ _ _ _ _ H); intros t' t Ht; rewrite (Hgk _ _ Ht); destruct (existsb _ _); [apply err_row_RT | ]; exact Ht. }
 assert (N : forall (l' l : list (list (tuple T))), Forall2 RL l' l ->
   Forall2 RG (map (fun grp => (grp, @nil (SqlFull.sexpr T relname))) l') (map (fun grp => (grp, @nil (SqlFull.sexpr T relname))) l))
