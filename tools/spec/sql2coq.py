@@ -1952,7 +1952,8 @@ FUNS = {'date_add', 'date_sub', 'bin', 'oct', 'conv', 'crc32', 'inet_aton', 'ine
         # functions of OceanBase's MySQL mode (OceanBase.v, ob_my_funs)
         'lnnvl', 'ora_decode', 'ora_trunc', 'pad', 'int2ip', 'ip2int', 'url_encode', 'url_decode', 'get_format',
         'timestampadd', 'to_seconds', 'yearweek', 'time_to_usec', 'usec_to_time', 'format_bytes', 'format_pico_time',
-        'json_append', 'json_member_of', 'utc_timestamp', 'json_value', 'json_query'}
+        'json_append', 'json_member_of', 'utc_timestamp', 'json_value', 'json_query',
+        'json_schema_valid', 'json_schema_validation_report'}
 ALIAS = {'ucase': 'upper', 'lcase': 'lower', 'character_length': 'char_length'}
 
 

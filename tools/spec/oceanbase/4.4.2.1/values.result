@@ -768,3 +768,263 @@ json_query('[1e14, 1.5e15, 1234567890123456.7, 1e-16, 12345678901234567890, 1844
 SELECT json_value('{"a":3.5}', '$.a' RETURNING SIGNED), json_value('{"a":2.6}', '$.a' RETURNING SIGNED), json_value('{"a":-3.5}', '$.a' RETURNING SIGNED), json_value('{"a":2.5}', '$.a' RETURNING UNSIGNED), json_value('{"a":2.5}', '$.a' RETURNING DECIMAL(5,0)), json_value('{"a":1e16}', '$.a' RETURNING SIGNED);
 json_value('{"a":3.5}', '$.a' RETURNING SIGNED)	json_value('{"a":2.6}', '$.a' RETURNING SIGNED)	json_value('{"a":-3.5}', '$.a' RETURNING SIGNED)	json_value('{"a":2.5}', '$.a' RETURNING UNSIGNED)	json_value('{"a":2.5}', '$.a' RETURNING DECIMAL(5,0))	json_value('{"a":1e16}', '$.a' RETURNING SIGNED)
 4	3	-4	2	3	10000000000000000
+SELECT json_schema_valid('{"type":["string","null"]}', 'null'), json_schema_valid('{"type":["string","null"]}', '1'), json_schema_valid('{"type":"integer"}', '2'), json_schema_valid('{"type":"integer"}', '2.5'), json_schema_valid('{"type":"number"}', '"1"'), json_schema_valid('{"type":"boolean"}', 'true'), json_schema_valid('{"type":"array"}', '[]');
+json_schema_valid('{"type":["string","null"]}', 'null')	json_schema_valid('{"type":["string","null"]}', '1')	json_schema_valid('{"type":"integer"}', '2')	json_schema_valid('{"type":"integer"}', '2.5')	json_schema_valid('{"type":"number"}', '"1"')	json_schema_valid('{"type":"boolean"}', 'true')	json_schema_valid('{"type":"array"}', '[]')
+1	0	1	0	0	1	1
+SELECT json_schema_valid('{"minimum":2}', '2'), json_schema_valid('{"minimum":2,"exclusiveMinimum":true}', '2'), json_schema_valid('{"minimum":2}', '"a"'), json_schema_valid('{"exclusiveMinimum":2}', '1'), json_schema_valid('{"maximum":2.5}', '2.6'), json_schema_valid('{"maximum":"3"}', '5');
+json_schema_valid('{"minimum":2}', '2')	json_schema_valid('{"minimum":2,"exclusiveMinimum":true}', '2')	json_schema_valid('{"minimum":2}', '"a"')	json_schema_valid('{"exclusiveMinimum":2}', '1')	json_schema_valid('{"maximum":2.5}', '2.6')	json_schema_valid('{"maximum":"3"}', '5')
+1	0	1	1	0	1
+SELECT json_schema_valid('{"multipleOf":3}', '9'), json_schema_valid('{"multipleOf":3}', '10'), json_schema_valid('{"multipleOf":0.1}', '0.3'), json_schema_valid('{"multipleOf":0}', '1'), json_schema_valid('{"multipleOf":-2}', '4');
+json_schema_valid('{"multipleOf":3}', '9')	json_schema_valid('{"multipleOf":3}', '10')	json_schema_valid('{"multipleOf":0.1}', '0.3')	json_schema_valid('{"multipleOf":0}', '1')	json_schema_valid('{"multipleOf":-2}', '4')
+1	0	0	1	1
+SELECT json_schema_valid('{"required":["a"]}', '{"a":1}'), json_schema_valid('{"required":["a"]}', '[1]'), json_schema_valid('{"minProperties":2}', '{"a":1}'), json_schema_valid('{"maxProperties":1}', '{"a":1,"b":2}'), json_schema_valid('{"required":[]}', '{}');
+json_schema_valid('{"required":["a"]}', '{"a":1}')	json_schema_valid('{"required":["a"]}', '[1]')	json_schema_valid('{"minProperties":2}', '{"a":1}')	json_schema_valid('{"maxProperties":1}', '{"a":1,"b":2}')	json_schema_valid('{"required":[]}', '{}')
+1	1	0	0	1
+SELECT json_schema_valid('{"properties":{"a":{"type":"string"}},"additionalProperties":false}', '{"a":"x","b":1}'), json_schema_valid('{"properties":{"a":{"type":"string"}},"additionalProperties":false}', '{"a":"x"}'), json_schema_valid('{"additionalProperties":{"type":"integer"}}', '{"a":1,"b":"x"}'), json_schema_valid('{"patternProperties":{"^x":{"type":"integer"}},"additionalProperties":false}', '{"xa":1,"y":2}'), json_schema_valid('{"patternProperties":{"^x":{"type":"integer"}}}', '{"xa":"s"}');
+json_schema_valid('{"properties":{"a":{"type":"string"}},"additionalProperties":false}', '{"a":"x","b":1}')	json_schema_valid('{"properties":{"a":{"type":"string"}},"additionalProperties":false}', '{"a":"x"}')	json_schema_valid('{"additionalProperties":{"type":"integer"}}', '{"a":1,"b":"x"}')	json_schema_valid('{"patternProperties":{"^x":{"type":"integer"}},"additionalProperties":false}', '{"xa":1,"y":2}')	json_schema_valid('{"patternProperties":{"^x":{"type":"integer"}}}', '{"xa":"s"}')
+0	1	0	0	0
+SELECT json_schema_valid('{"items":{"type":"integer"}}', '[1,2,"a"]'), json_schema_valid('{"items":[{"type":"integer"},{"type":"string"}]}', '[1,"a",3]'), json_schema_valid('{"items":[{"type":"integer"}],"additionalItems":false}', '[1,2]'), json_schema_valid('{"items":[{"type":"integer"}],"additionalItems":{"type":"string"}}', '[1,"a"]'), json_schema_valid('{"minItems":2}', '[1]'), json_schema_valid('{"maxItems":1}', '[1,2]');
+json_schema_valid('{"items":{"type":"integer"}}', '[1,2,"a"]')	json_schema_valid('{"items":[{"type":"integer"},{"type":"string"}]}', '[1,"a",3]')	json_schema_valid('{"items":[{"type":"integer"}],"additionalItems":false}', '[1,2]')	json_schema_valid('{"items":[{"type":"integer"}],"additionalItems":{"type":"string"}}', '[1,"a"]')	json_schema_valid('{"minItems":2}', '[1]')	json_schema_valid('{"maxItems":1}', '[1,2]')
+0	1	0	1	0	0
+SELECT json_schema_valid('{"uniqueItems":true}', '[1,2,1]'), json_schema_valid('{"uniqueItems":true}', '[{"a":1},{"a":1}]'), json_schema_valid('{"uniqueItems":false}', '[1,1]'), json_schema_valid('{"uniqueItems":true}', '["1",1]'), json_schema_valid('{"uniqueItems":true}', '[1.5,1.50]');
+json_schema_valid('{"uniqueItems":true}', '[1,2,1]')	json_schema_valid('{"uniqueItems":true}', '[{"a":1},{"a":1}]')	json_schema_valid('{"uniqueItems":false}', '[1,1]')	json_schema_valid('{"uniqueItems":true}', '["1",1]')	json_schema_valid('{"uniqueItems":true}', '[1.5,1.50]')
+0	0	1	1	0
+SELECT json_schema_valid('{"allOf":[{"type":"integer"},{"minimum":3}]}', '2'), json_schema_valid('{"anyOf":[{"type":"string"},{"minimum":3}]}', '2'), json_schema_valid('{"anyOf":[{"type":"string"},{"minimum":3}]}', '4'), json_schema_valid('{"oneOf":[{"type":"integer"},{"minimum":3}]}', '4'), json_schema_valid('{"oneOf":[{"type":"integer"},{"minimum":3}]}', '2'), json_schema_valid('{"not":{"type":"integer"}}', '2'), json_schema_valid('{"not":{"type":"integer"}}', '"a"');
+json_schema_valid('{"allOf":[{"type":"integer"},{"minimum":3}]}', '2')	json_schema_valid('{"anyOf":[{"type":"string"},{"minimum":3}]}', '2')	json_schema_valid('{"anyOf":[{"type":"string"},{"minimum":3}]}', '4')	json_schema_valid('{"oneOf":[{"type":"integer"},{"minimum":3}]}', '4')	json_schema_valid('{"oneOf":[{"type":"integer"},{"minimum":3}]}', '2')	json_schema_valid('{"not":{"type":"integer"}}', '2')	json_schema_valid('{"not":{"type":"integer"}}', '"a"')
+0	0	1	0	1	0	1
+SELECT json_schema_valid('{"dependencies":{"a":["b"]}}', '{"a":1}'), json_schema_valid('{"dependencies":{"a":["b"]}}', '{"a":1,"b":2}'), json_schema_valid('{"dependencies":{"a":{"required":["c"]}}}', '{"a":1}'), json_schema_valid('{"dependencies":{"a":{"required":["c"]}}}', '{"b":1}');
+json_schema_valid('{"dependencies":{"a":["b"]}}', '{"a":1}')	json_schema_valid('{"dependencies":{"a":["b"]}}', '{"a":1,"b":2}')	json_schema_valid('{"dependencies":{"a":{"required":["c"]}}}', '{"a":1}')	json_schema_valid('{"dependencies":{"a":{"required":["c"]}}}', '{"b":1}')
+0	1	0	1
+SELECT json_schema_valid('{"enum":[[1,2],{"a":1}]}', '[1,2]'), json_schema_valid('{"enum":[[1,2],{"a":1}]}', '{"a":1}'), json_schema_valid('{"enum":[null]}', 'null'), json_schema_valid('{"enum":["a"]}', '"b"'), json_schema_valid('{"const":1}', '2');
+json_schema_valid('{"enum":[[1,2],{"a":1}]}', '[1,2]')	json_schema_valid('{"enum":[[1,2],{"a":1}]}', '{"a":1}')	json_schema_valid('{"enum":[null]}', 'null')	json_schema_valid('{"enum":["a"]}', '"b"')	json_schema_valid('{"const":1}', '2')
+1	1	1	0	1
+SELECT json_schema_valid('{"$ref":"#/definitions/x","definitions":{"x":{"type":"string"}}}', '"a"'), json_schema_valid('{"properties":{"a":{"$ref":"#"}},"type":"object"}', '{"a":{"a":1}}'), json_schema_valid('{"properties":{"a":{"$ref":"#"}},"type":"object"}', '{"a":{"a":{}}}');
+json_schema_valid('{"$ref":"#/definitions/x","definitions":{"x":{"type":"string"}}}', '"a"')	json_schema_valid('{"properties":{"a":{"$ref":"#"}},"type":"object"}', '{"a":{"a":1}}')	json_schema_valid('{"properties":{"a":{"$ref":"#"}},"type":"object"}', '{"a":{"a":{}}}')
+1	0	1
+SELECT json_schema_valid('{"properties":{"a":{"type":"string"}}}', '{"a":1}'), json_schema_valid('{"type":"object","properties":{"a":{"properties":{"b":{"maximum":1}}}}}', '{"a":{"b":2}}'), json_schema_valid('{"items":{"items":{"type":"string"}}}', '[[1]]');
+json_schema_valid('{"properties":{"a":{"type":"string"}}}', '{"a":1}')	json_schema_valid('{"type":"object","properties":{"a":{"properties":{"b":{"maximum":1}}}}}', '{"a":{"b":2}}')	json_schema_valid('{"items":{"items":{"type":"string"}}}', '[[1]]')
+0	0	0
+SELECT json_schema_valid('{"minimum":2}', '1e0'), json_schema_valid('{"maximum":9223372036854775807}', '18446744073709551615'), json_schema_valid('{"type":"integer"}', '1e2'), json_schema_valid('{"type":"integer"}', '18446744073709551615');
+json_schema_valid('{"minimum":2}', '1e0')	json_schema_valid('{"maximum":9223372036854775807}', '18446744073709551615')	json_schema_valid('{"type":"integer"}', '1e2')	json_schema_valid('{"type":"integer"}', '18446744073709551615')
+0	0	0	1
+SELECT json_schema_valid('{"type":"string","minLength":"a"}', '"x"');
+json_schema_valid('{"type":"string","minLength":"a"}', '"x"')
+1
+SELECT json_schema_valid('{"minLength":-1}', '"x"');
+json_schema_valid('{"minLength":-1}', '"x"')
+1
+SELECT json_schema_valid('{"required":"a"}', '{}');
+json_schema_valid('{"required":"a"}', '{}')
+1
+SELECT json_schema_valid('{"pattern":"("}', '"x"');
+json_schema_valid('{"pattern":"("}', '"x"')
+1
+SELECT json_schema_valid('{"$ref":"#/definitions/y"}', '"x"');
+json_schema_valid('{"$ref":"#/definitions/y"}', '"x"')
+1
+SELECT json_schema_valid('{"$ref":"http://x"}', '"x"');
+ERROR 1235: This version doesn't yet support 'references in JSON Schema.
+SELECT json_schema_valid('{"properties":1}', '{}');
+json_schema_valid('{"properties":1}', '{}')
+1
+SELECT json_schema_valid('{"allOf":{}}', '1');
+json_schema_valid('{"allOf":{}}', '1')
+1
+SELECT json_schema_valid('{"allOf":[]}', '1');
+json_schema_valid('{"allOf":[]}', '1')
+1
+SELECT json_schema_valid('{"items":1}', '[1]');
+json_schema_valid('{"items":1}', '[1]')
+1
+SELECT json_schema_valid('{"minimum":true}', '1');
+json_schema_valid('{"minimum":true}', '1')
+1
+SELECT json_schema_valid('{"enum":1}', '1');
+json_schema_valid('{"enum":1}', '1')
+1
+SELECT json_schema_valid('{"type":[]}', '1');
+json_schema_valid('{"type":[]}', '1')
+0
+SELECT json_schema_valid('{"exclusiveMaximum":"a"}', '1');
+json_schema_valid('{"exclusiveMaximum":"a"}', '1')
+1
+SELECT json_schema_valid('{"allOf":[1]}', '1');
+ERROR 3853: Invalid JSON type in argument, should be object.
+SELECT json_schema_valid('{"items":[1]}', '[1]');
+ERROR 3853: Invalid JSON type in argument, should be object.
+SELECT json_schema_valid('{"not":1}', '1'), json_schema_valid('{"not":{}}', '1'), json_schema_valid('{"anyOf":[{}]}', '1'), json_schema_valid('{"oneOf":[{},{}]}', '1'), json_schema_valid('{"anyOf":[]}', '1');
+json_schema_valid('{"not":1}', '1')	json_schema_valid('{"not":{}}', '1')	json_schema_valid('{"anyOf":[{}]}', '1')	json_schema_valid('{"oneOf":[{},{}]}', '1')	json_schema_valid('{"anyOf":[]}', '1')
+1	0	1	1	1
+SELECT json_schema_validation_report('{"allOf":[{"type":"integer"},{"minimum":3}]}', '2');
+json_schema_validation_report('{"allOf":[{"type":"integer"},{"minimum":3}]}', '2')
+{"valid": false, "reason": "The JSON document location '#' failed requirement 'allOf' at JSON Schema location '#", "schema-location": "#", "document-location": "#", "schema-failed-keyword": "allOf"}
+SELECT json_schema_validation_report('{"properties":{"a":{"anyOf":[{"type":"string"},{"minimum":3}]}}}', '{"a":2}');
+json_schema_validation_report('{"properties":{"a":{"anyOf":[{"type":"string"},{"minimum":3}]}}}', '{"a":2}')
+{"valid": false, "reason": "The JSON document location '#/a' failed requirement 'anyOf' at JSON Schema location '#/properties/a", "schema-location": "#/properties/a", "document-location": "#/a", "schema-failed-keyword": "anyOf"}
+SELECT json_schema_validation_report('{"not":{"type":"integer"}}', '2');
+json_schema_validation_report('{"not":{"type":"integer"}}', '2')
+{"valid": false, "reason": "The JSON document location '#' failed requirement 'not' at JSON Schema location '#", "schema-location": "#", "document-location": "#", "schema-failed-keyword": "not"}
+SELECT json_schema_validation_report('{"oneOf":[{"type":"integer"},{"minimum":3}]}', '4');
+json_schema_validation_report('{"oneOf":[{"type":"integer"},{"minimum":3}]}', '4')
+{"valid": false, "reason": "The JSON document location '#' failed requirement 'oneOf' at JSON Schema location '#", "schema-location": "#", "document-location": "#", "schema-failed-keyword": "oneOf"}
+SELECT json_schema_validation_report('{"properties":{"a":{"$ref":"#/definitions/x"}},"definitions":{"x":{"properties":{"b":{"type":"string"}}}}}', '{"a":{"b":1}}');
+json_schema_validation_report('{"properties":{"a":{"$ref":"#/definitions/x"}},"definitions":{"x":{"properties":{"b":{"type":"string"}}}}}', '{"a":{"b":1}}')
+{"valid": false, "reason": "The JSON document location '#/a' failed requirement '$ref' at JSON Schema location '#/properties/a", "schema-location": "#/properties/a", "document-location": "#/a", "schema-failed-keyword": "$ref"}
+SELECT json_schema_validation_report('{"dependencies":{"a":{"required":["c"]}}}', '{"a":1}');
+json_schema_validation_report('{"dependencies":{"a":{"required":["c"]}}}', '{"a":1}')
+{"valid": false, "reason": "The JSON document location '#' failed requirement 'dependencies' at JSON Schema location '#", "schema-location": "#", "document-location": "#", "schema-failed-keyword": "dependencies"}
+SELECT json_schema_validation_report('{"dependencies":{"a":["c"]}}', '{"a":1}');
+json_schema_validation_report('{"dependencies":{"a":["c"]}}', '{"a":1}')
+{"valid": false, "reason": "The JSON document location '#' failed requirement 'dependencies' at JSON Schema location '#", "schema-location": "#", "document-location": "#", "schema-failed-keyword": "dependencies"}
+SELECT json_schema_validation_report('{"properties":{"a":{"properties":{"b":{"maximum":1}}}}}', '{"a":{"b":2}}');
+json_schema_validation_report('{"properties":{"a":{"properties":{"b":{"maximum":1}}}}}', '{"a":{"b":2}}')
+{"valid": false, "reason": "The JSON document location '#/a/b' failed requirement 'maximum' at JSON Schema location '#/properties/a/properties/b", "schema-location": "#/properties/a/properties/b", "document-location": "#/a/b", "schema-failed-keyword": "maximum"}
+SELECT json_schema_validation_report('{"items":[{"type":"integer"}],"additionalItems":{"type":"string"}}', '[1,2]');
+json_schema_validation_report('{"items":[{"type":"integer"}],"additionalItems":{"type":"string"}}', '[1,2]')
+{"valid": false, "reason": "The JSON document location '#/1' failed requirement 'type' at JSON Schema location '#/items/1", "schema-location": "#/items/1", "document-location": "#/1", "schema-failed-keyword": "type"}
+SELECT json_schema_validation_report('{"items":[{"type":"integer"}],"additionalItems":false}', '[1,2]');
+json_schema_validation_report('{"items":[{"type":"integer"}],"additionalItems":false}', '[1,2]')
+{"valid": false, "reason": "The JSON document location '#' failed requirement 'additionalItems' at JSON Schema location '#", "schema-location": "#", "document-location": "#", "schema-failed-keyword": "additionalItems"}
+SELECT json_schema_validation_report('{"additionalProperties":{"type":"integer"}}', '{"a":1,"b":"x"}');
+json_schema_validation_report('{"additionalProperties":{"type":"integer"}}', '{"a":1,"b":"x"}')
+{"valid": false, "reason": "The JSON document location '#/b' failed requirement 'type' at JSON Schema location '#/properties/b", "schema-location": "#/properties/b", "document-location": "#/b", "schema-failed-keyword": "type"}
+SELECT json_schema_validation_report('{"properties":{"bb":{"type":"integer"},"a":{"type":"integer"}}}', '{"bb":"x","a":"y"}');
+json_schema_validation_report('{"properties":{"bb":{"type":"integer"},"a":{"type":"integer"}}}', '{"bb":"x","a":"y"}')
+{"valid": false, "reason": "The JSON document location '#/a' failed requirement 'type' at JSON Schema location '#/properties/a", "schema-location": "#/properties/a", "document-location": "#/a", "schema-failed-keyword": "type"}
+SELECT json_schema_validation_report('{"uniqueItems":true,"maxItems":2}', '[1,1]'), json_schema_validation_report('{"exclusiveMaximum":true,"maximum":2}', '2'), json_schema_validation_report('{"multipleOf":2}', '3'), json_schema_validation_report('{"pattern":"^a"}', '"b"');
+json_schema_validation_report('{"uniqueItems":true,"maxItems":2}', '[1,1]')	json_schema_validation_report('{"exclusiveMaximum":true,"maximum":2}', '2')	json_schema_validation_report('{"multipleOf":2}', '3')	json_schema_validation_report('{"pattern":"^a"}', '"b"')
+{"valid": false, "reason": "The JSON document location '#' failed requirement 'uniqueItems' at JSON Schema location '#", "schema-location": "#", "document-location": "#", "schema-failed-keyword": "uniqueItems"}	{"valid": false, "reason": "The JSON document location '#' failed requirement 'maximum' at JSON Schema location '#", "schema-location": "#", "document-location": "#", "schema-failed-keyword": "maximum"}	{"valid": false, "reason": "The JSON document location '#' failed requirement 'multipleOf' at JSON Schema location '#", "schema-location": "#", "document-location": "#", "schema-failed-keyword": "multipleOf"}	{"valid": false, "reason": "The JSON document location '#' failed requirement 'pattern' at JSON Schema location '#", "schema-location": "#", "document-location": "#", "schema-failed-keyword": "pattern"}
+SELECT json_schema_validation_report('{"enum":[1]}', '2'), json_schema_validation_report('{"type":"object","maxProperties":0}', '{"a":1}'), json_schema_validation_report('{"minProperties":2}', '{"a":1}'), json_schema_validation_report('{"additionalProperties":false}', '{"a":1}');
+json_schema_validation_report('{"enum":[1]}', '2')	json_schema_validation_report('{"type":"object","maxProperties":0}', '{"a":1}')	json_schema_validation_report('{"minProperties":2}', '{"a":1}')	json_schema_validation_report('{"additionalProperties":false}', '{"a":1}')
+{"valid": false, "reason": "The JSON document location '#' failed requirement 'enum' at JSON Schema location '#", "schema-location": "#", "document-location": "#", "schema-failed-keyword": "enum"}	{"valid": false, "reason": "The JSON document location '#' failed requirement 'maxProperties' at JSON Schema location '#", "schema-location": "#", "document-location": "#", "schema-failed-keyword": "maxProperties"}	{"valid": false, "reason": "The JSON document location '#' failed requirement 'minProperties' at JSON Schema location '#", "schema-location": "#", "document-location": "#", "schema-failed-keyword": "minProperties"}	{"valid": false, "reason": "The JSON document location '#' failed requirement 'additionalProperties' at JSON Schema location '#", "schema-location": "#", "document-location": "#", "schema-failed-keyword": "additionalProperties"}
+SELECT json_schema_valid('{"required":["b"],"additionalProperties":false}', '{"b":1}'), json_schema_valid('{"dependencies":{"b":["c"]},"additionalProperties":false}', '{"b":1,"c":2}'), json_schema_valid('{"patternProperties":{"^x":{}},"additionalProperties":false}', '{"xy":1}');
+json_schema_valid('{"required":["b"],"additionalProperties":false}', '{"b":1}')	json_schema_valid('{"dependencies":{"b":["c"]},"additionalProperties":false}', '{"b":1,"c":2}')	json_schema_valid('{"patternProperties":{"^x":{}},"additionalProperties":false}', '{"xy":1}')
+1	0	1
+SELECT json_schema_valid('{"properties":{"a":{"type":"string"}},"patternProperties":{"^a":{"minLength":3}}}', '{"a":"ab"}'), json_schema_valid('{"patternProperties":{"^a":{"type":"integer"}},"additionalProperties":{"type":"string"}}', '{"ab":1}');
+json_schema_valid('{"properties":{"a":{"type":"string"}},"patternProperties":{"^a":{"minLength":3}}}', '{"a":"ab"}')	json_schema_valid('{"patternProperties":{"^a":{"type":"integer"}},"additionalProperties":{"type":"string"}}', '{"ab":1}')
+0	1
+SELECT json_schema_valid('{"$ref":"#/definitions/x","type":"integer","definitions":{"x":{"type":"string"}}}', '"a"'), json_schema_valid('{"$ref":"#/definitions/zz","type":"integer"}', '"a"'), json_schema_valid('{"$ref":"#","type":"integer"}', '"a"');
+json_schema_valid('{"$ref":"#/definitions/x","type":"integer","definitions":{"x":{"type":"string"}}}', '"a"')	json_schema_valid('{"$ref":"#/definitions/zz","type":"integer"}', '"a"')	json_schema_valid('{"$ref":"#","type":"integer"}', '"a"')
+1	1	1
+SELECT json_schema_valid('{"$ref":"#/definitions/x"}', 'xx');
+ERROR 3141: Invalid JSON text in argument.
+SELECT json_schema_valid('{"type":"integer","minimum":2.5}', '2'), json_schema_valid('{"maximum":1.0}', '1'), json_schema_valid('{"enum":[1.0]}', '1'), json_schema_valid('{"enum":[{"a":[1]}]}', '{"a":[1.0]}'), json_schema_valid('{"uniqueItems":true}', '[[1],[1.0]]'), json_schema_valid('{"uniqueItems":true}', '[{"a":1,"b":2},{"b":2,"a":1}]');
+json_schema_valid('{"type":"integer","minimum":2.5}', '2')	json_schema_valid('{"maximum":1.0}', '1')	json_schema_valid('{"enum":[1.0]}', '1')	json_schema_valid('{"enum":[{"a":[1]}]}', '{"a":[1.0]}')	json_schema_valid('{"uniqueItems":true}', '[[1],[1.0]]')	json_schema_valid('{"uniqueItems":true}', '[{"a":1,"b":2},{"b":2,"a":1}]')
+0	1	1	1	0	0
+SELECT json_schema_valid('{"$ref":"x","type":"integer"}', '"a"');
+ERROR 1235: This version doesn't yet support 'references in JSON Schema.
+SELECT json_schema_valid('{"$ref":"#/a b","type":"integer"}', '"a"');
+json_schema_valid('{"$ref":"#/a b","type":"integer"}', '"a"')
+0
+SELECT json_schema_valid('{"$ref":1,"type":"integer"}', '"a"');
+json_schema_valid('{"$ref":1,"type":"integer"}', '"a"')
+0
+SELECT json_schema_valid('{"$ref":"#/definitions/","type":"integer"}', '"a"');
+json_schema_valid('{"$ref":"#/definitions/","type":"integer"}', '"a"')
+1
+SELECT json_schema_valid('{"$ref":"#definitions","type":"integer"}', '"a"');
+json_schema_valid('{"$ref":"#definitions","type":"integer"}', '"a"')
+0
+SELECT json_schema_valid('{"properties":{"a":{"$ref":"http://x"}}}', '{"b":1}');
+ERROR 1235: This version doesn't yet support 'references in JSON Schema.
+SELECT json_schema_valid('{"$ref":"#/definitions/x","definitions":{"x":{"$ref":"#/definitions/y"},"y":{"type":"string"}}}', '1');
+json_schema_valid('{"$ref":"#/definitions/x","definitions":{"x":{"$ref":"#/definitions/y"},"y":{"type":"string"}}}', '1')
+0
+SELECT json_schema_valid('{"$ref":"#/definitions/x","definitions":{"x":1}}', '1');
+json_schema_valid('{"$ref":"#/definitions/x","definitions":{"x":1}}', '1')
+1
+SELECT json_schema_valid('{"$ref":"#/properties/a","properties":{"a":{"type":"string"}}}', '1');
+json_schema_valid('{"$ref":"#/properties/a","properties":{"a":{"type":"string"}}}', '1')
+0
+SELECT json_schema_valid('{"type":"integer"}', NULL), json_schema_valid('{"type":"integer"}', '1'), json_schema_valid(NULL, NULL);
+json_schema_valid('{"type":"integer"}', NULL)	json_schema_valid('{"type":"integer"}', '1')	json_schema_valid(NULL, NULL)
+NULL	1	NULL
+SELECT json_schema_validation_report(NULL, '1');
+json_schema_validation_report(NULL, '1')
+NULL
+SELECT json_schema_valid('{"type":[1,"string"]}', '1'), json_schema_valid('{"type":["strin"]}', '1'), json_schema_valid('{"type":["integer","strin"]}', '1'), json_schema_valid('{"type":"strin","minimum":0}', '1'), json_schema_valid('{"type":"nul"}', 'null');
+json_schema_valid('{"type":[1,"string"]}', '1')	json_schema_valid('{"type":["strin"]}', '1')	json_schema_valid('{"type":["integer","strin"]}', '1')	json_schema_valid('{"type":"strin","minimum":0}', '1')	json_schema_valid('{"type":"nul"}', 'null')
+0	0	1	0	0
+SELECT json_schema_valid('{"oneOf":[{},{"type":"integer"}]}', '1'), json_schema_valid('{"anyOf":[{},{"type":"string"}]}', '1'), json_schema_valid('{"allOf":[{}]}', '1'), json_schema_valid('{"oneOf":[{"minimum":0},{"type":"integer"}]}', '1'), json_schema_valid('{"oneOf":[{},{}]}', '1');
+json_schema_valid('{"oneOf":[{},{"type":"integer"}]}', '1')	json_schema_valid('{"anyOf":[{},{"type":"string"}]}', '1')	json_schema_valid('{"allOf":[{}]}', '1')	json_schema_valid('{"oneOf":[{"minimum":0},{"type":"integer"}]}', '1')	json_schema_valid('{"oneOf":[{},{}]}', '1')
+0	1	1	0	1
+SELECT json_schema_valid('{"enum":"a"}', '"a"'), json_schema_valid('{"enum":{}}', '1'), json_schema_valid('{"enum":[]}', '1'), json_schema_valid('{"enum":{"a":1}}', '1');
+json_schema_valid('{"enum":"a"}', '"a"')	json_schema_valid('{"enum":{}}', '1')	json_schema_valid('{"enum":[]}', '1')	json_schema_valid('{"enum":{"a":1}}', '1')
+1	1	1	1
+SELECT json_schema_valid('{"type":"string","items":[1]}', '"a"');
+json_schema_valid('{"type":"string","items":[1]}', '"a"')
+1
+SELECT json_schema_valid('{"type":"strin","items":[1]}', '"a"');
+json_schema_valid('{"type":"strin","items":[1]}', '"a"')
+0
+SELECT json_schema_valid('{"definitions":{"x":{"$ref":"http://x"}}}', '1');
+ERROR 1235: This version doesn't yet support 'references in JSON Schema.
+SELECT json_schema_valid('{"not":{"$ref":"http://x"}}', '1');
+ERROR 1235: This version doesn't yet support 'references in JSON Schema.
+SELECT json_schema_valid('{"anyOf":[{"type":"integer"}],"properties":{"a":{"type":"string"}}}', '{"a":1}'), json_schema_validation_report('{"anyOf":[{"type":"string"}],"properties":{"a":{"type":"string"}}}', '{"a":1}');
+json_schema_valid('{"anyOf":[{"type":"integer"}],"properties":{"a":{"type":"string"}}}', '{"a":1}')	json_schema_validation_report('{"anyOf":[{"type":"string"}],"properties":{"a":{"type":"string"}}}', '{"a":1}')
+0	{"valid": false, "reason": "The JSON document location '#/a' failed requirement 'type' at JSON Schema location '#/properties/a", "schema-location": "#/properties/a", "document-location": "#/a", "schema-failed-keyword": "type"}
+SELECT json_schema_validation_report('{"maximum":2,"exclusiveMaximum":true,"minimum":5}', '3'), json_schema_validation_report('{"maximum":2,"exclusiveMaximum":true,"minimum":1}', '7'), json_schema_validation_report('{"minimum":2,"exclusiveMinimum":true,"maximum":1}', '2');
+json_schema_validation_report('{"maximum":2,"exclusiveMaximum":true,"minimum":5}', '3')	json_schema_validation_report('{"maximum":2,"exclusiveMaximum":true,"minimum":1}', '7')	json_schema_validation_report('{"minimum":2,"exclusiveMinimum":true,"maximum":1}', '2')
+{"valid": false, "reason": "The JSON document location '#' failed requirement 'minimum' at JSON Schema location '#", "schema-location": "#", "document-location": "#", "schema-failed-keyword": "minimum"}	{"valid": false, "reason": "The JSON document location '#' failed requirement 'maximum' at JSON Schema location '#", "schema-location": "#", "document-location": "#", "schema-failed-keyword": "maximum"}	{"valid": false, "reason": "The JSON document location '#' failed requirement 'maximum' at JSON Schema location '#", "schema-location": "#", "document-location": "#", "schema-failed-keyword": "maximum"}
+SELECT json_schema_validation_report('{"allOf":[{"properties":{"a":{"type":"string"}}}]}', '{"a":1}'), json_schema_validation_report('{"items":{"type":"integer"},"anyOf":[{"maxItems":0}]}', '[1,"x"]');
+json_schema_validation_report('{"allOf":[{"properties":{"a":{"type":"string"}}}]}', '{"a":1}')	json_schema_validation_report('{"items":{"type":"integer"},"anyOf":[{"maxItems":0}]}', '[1,"x"]')
+{"valid": false, "reason": "The JSON document location '#' failed requirement 'allOf' at JSON Schema location '#", "schema-location": "#", "document-location": "#", "schema-failed-keyword": "allOf"}	{"valid": false, "reason": "The JSON document location '#/1' failed requirement 'type' at JSON Schema location '#/items/1", "schema-location": "#/items/1", "document-location": "#/1", "schema-failed-keyword": "type"}
+SELECT json_schema_valid('{"multipleOf":0.5}', '2'), json_schema_valid('{"multipleOf":1.5}', '4.5'), json_schema_valid('{"multipleOf":2}', '"a"'), json_schema_valid('{"maxLength":2.0}', '"abc"'), json_schema_valid('{"maxLength":true}', '"abc"');
+json_schema_valid('{"multipleOf":0.5}', '2')	json_schema_valid('{"multipleOf":1.5}', '4.5')	json_schema_valid('{"multipleOf":2}', '"a"')	json_schema_valid('{"maxLength":2.0}', '"abc"')	json_schema_valid('{"maxLength":true}', '"abc"')
+1	1	1	1	1
+SELECT json_schema_valid('{"enum":1}', '2'), json_schema_valid('{"enum":2}', '1'), json_schema_valid('{"enum":1}', '"a"'), json_schema_valid('{"enum":true}', '1'), json_schema_valid('{"enum":null}', '1'), json_schema_valid('{"enum":"a"}', '1'), json_schema_valid('{"enum":1.5}', '1');
+json_schema_valid('{"enum":1}', '2')	json_schema_valid('{"enum":2}', '1')	json_schema_valid('{"enum":1}', '"a"')	json_schema_valid('{"enum":true}', '1')	json_schema_valid('{"enum":null}', '1')	json_schema_valid('{"enum":"a"}', '1')	json_schema_valid('{"enum":1.5}', '1')
+1	1	1	1	1	1	1
+SELECT json_schema_valid('{"enum":"ab"}', '1'), json_schema_valid('{"enum":"ab"}', '"x"'), json_schema_valid('{"enum":[1,2]}', '1'), json_schema_valid('{"enum":{"a":1,"b":2}}', '1');
+json_schema_valid('{"enum":"ab"}', '1')	json_schema_valid('{"enum":"ab"}', '"x"')	json_schema_valid('{"enum":[1,2]}', '1')	json_schema_valid('{"enum":{"a":1,"b":2}}', '1')
+1	1	1	1
+SELECT json_schema_valid('{"enum":["a"],"x":{"$ref":"y"}}', '"a"');
+ERROR 1235: This version doesn't yet support 'references in JSON Schema.
+SELECT json_schema_valid('{"properties":{"a":1}}', '{"a":1}');
+json_schema_valid('{"properties":{"a":1}}', '{"a":1}')
+1
+SELECT json_schema_valid('{"patternProperties":{"^a":1}}', '{"a":1}');
+json_schema_valid('{"patternProperties":{"^a":1}}', '{"a":1}')
+1
+SELECT json_schema_valid('{"additionalProperties":1}', '{"a":1}'), json_schema_valid('{"additionalItems":1,"items":[{}]}', '[1,2]'), json_schema_valid('{"dependencies":{"a":1}}', '{"a":1}');
+json_schema_valid('{"additionalProperties":1}', '{"a":1}')	json_schema_valid('{"additionalItems":1,"items":[{}]}', '[1,2]')	json_schema_valid('{"dependencies":{"a":1}}', '{"a":1}')
+1	1	1
+SELECT json_schema_validation_report('{"type":"object","properties":{"x":{"type":"array","items":{"type":"object","required":["id"]}}}}', '{"x":[{"id":1},{"name":"n"}]}');
+json_schema_validation_report('{"type":"object","properties":{"x":{"type":"array","items":{"type":"object","required":["id"]}}}}', '{"x":[{"id":1},{"name":"n"}]}')
+{"valid": false, "reason": "The JSON document location '#/x/1' failed requirement 'required' at JSON Schema location '#/properties/x/items/1", "schema-location": "#/properties/x/items/1", "document-location": "#/x/1", "schema-failed-keyword": "required"}
+SELECT json_schema_validation_report('{"properties":{"a":{"type":"integer"}},"required":["b"]}', '{"a":"s"}');
+json_schema_validation_report('{"properties":{"a":{"type":"integer"}},"required":["b"]}', '{"a":"s"}')
+{"valid": false, "reason": "The JSON document location '#' failed requirement 'required' at JSON Schema location '#", "schema-location": "#", "document-location": "#", "schema-failed-keyword": "required"}
+SELECT json_schema_validation_report('{"items":{"minimum":0},"maxItems":1}', '[-1,2]'), json_schema_validation_report('{"items":{"minimum":0},"maxItems":3}', '[1,-2]');
+json_schema_validation_report('{"items":{"minimum":0},"maxItems":1}', '[-1,2]')	json_schema_validation_report('{"items":{"minimum":0},"maxItems":3}', '[1,-2]')
+{"valid": false, "reason": "The JSON document location '#' failed requirement 'maxItems' at JSON Schema location '#", "schema-location": "#", "document-location": "#", "schema-failed-keyword": "maxItems"}	{"valid": false, "reason": "The JSON document location '#/1' failed requirement 'minimum' at JSON Schema location '#/items/1", "schema-location": "#/items/1", "document-location": "#/1", "schema-failed-keyword": "minimum"}
+SELECT json_schema_valid('{"definitions":{"pos":{"minimum":0}},"properties":{"a":{"$ref":"#/definitions/pos"},"b":{"$ref":"#/definitions/pos"}}}', '{"a":1,"b":-1}'), json_schema_valid('{"definitions":{"pos":{"minimum":0}},"items":{"$ref":"#/definitions/pos"}}', '[0,3,7]');
+json_schema_valid('{"definitions":{"pos":{"minimum":0}},"properties":{"a":{"$ref":"#/definitions/pos"},"b":{"$ref":"#/definitions/pos"}}}', '{"a":1,"b":-1}')	json_schema_valid('{"definitions":{"pos":{"minimum":0}},"items":{"$ref":"#/definitions/pos"}}', '[0,3,7]')
+0	1
+SELECT json_schema_valid('{"anyOf":[{"type":"string","maxLength":2},{"type":"integer","maximum":9}]}', '"abc"'), json_schema_valid('{"anyOf":[{"type":"string","maxLength":2},{"type":"integer","maximum":9}]}', '7'), json_schema_valid('{"not":{"enum":["a","b"]}}', '"c"');
+json_schema_valid('{"anyOf":[{"type":"string","maxLength":2},{"type":"integer","maximum":9}]}', '"abc"')	json_schema_valid('{"anyOf":[{"type":"string","maxLength":2},{"type":"integer","maximum":9}]}', '7')	json_schema_valid('{"not":{"enum":["a","b"]}}', '"c"')
+0	1	1
+SELECT json_schema_valid('{"pattern":"[0-9]{3}"}', '"ab123"'), json_schema_valid('{"pattern":"^[a-z]+$"}', '"abC"'), json_schema_valid('{"patternProperties":{"[0-9]":{"type":"string"}}}', '{"k1":1,"k":2}');
+json_schema_valid('{"pattern":"[0-9]{3}"}', '"ab123"')	json_schema_valid('{"pattern":"^[a-z]+$"}', '"abC"')	json_schema_valid('{"patternProperties":{"[0-9]":{"type":"string"}}}', '{"k1":1,"k":2}')
+1	0	0
+SELECT json_schema_valid('{"minimum":-1.5}', '-2'), json_schema_valid('{"maximum":-1.5}', '-1.5'), json_schema_valid('{"multipleOf":0.25}', '1.75'), json_schema_valid('{"multipleOf":7}', '-14'), json_schema_valid('{"type":"number","exclusiveMinimum":true,"minimum":0}', '0.0001');
+json_schema_valid('{"minimum":-1.5}', '-2')	json_schema_valid('{"maximum":-1.5}', '-1.5')	json_schema_valid('{"multipleOf":0.25}', '1.75')	json_schema_valid('{"multipleOf":7}', '-14')	json_schema_valid('{"type":"number","exclusiveMinimum":true,"minimum":0}', '0.0001')
+0	1	1	1	1
+SELECT json_schema_valid('{"required":["a",1]}', '{"a":1}'), json_schema_valid('{"minProperties":1,"maxProperties":2}', '{}'), json_schema_valid('{"uniqueItems":true}', '[true,false,null,"true"]'), json_schema_valid('{"uniqueItems":true}', '[null,null]');
+json_schema_valid('{"required":["a",1]}', '{"a":1}')	json_schema_valid('{"minProperties":1,"maxProperties":2}', '{}')	json_schema_valid('{"uniqueItems":true}', '[true,false,null,"true"]')	json_schema_valid('{"uniqueItems":true}', '[null,null]')
+1	0	1	0
+SELECT json_schema_valid('{"type":"object","properties":{"a":{"type":"string"}}}', '[{"a":1}]'), json_schema_valid('{"type":"array","items":{"type":"string"}}', '{"a":1}'), json_schema_valid('{}', '{"a":[1,{"b":null}]}');
+json_schema_valid('{"type":"object","properties":{"a":{"type":"string"}}}', '[{"a":1}]')	json_schema_valid('{"type":"array","items":{"type":"string"}}', '{"a":1}')	json_schema_valid('{}', '{"a":[1,{"b":null}]}')
+0	0	1
+SELECT json_schema_validation_report('{"oneOf":[{"required":["a"]},{"required":["b"]}]}', '{"a":1,"b":2}'), json_schema_validation_report('{"oneOf":[{"required":["a"]},{"required":["b"]}]}', '{"a":1}');
+json_schema_validation_report('{"oneOf":[{"required":["a"]},{"required":["b"]}]}', '{"a":1,"b":2}')	json_schema_validation_report('{"oneOf":[{"required":["a"]},{"required":["b"]}]}', '{"a":1}')
+{"valid": false, "reason": "The JSON document location '#' failed requirement 'oneOf' at JSON Schema location '#", "schema-location": "#", "document-location": "#", "schema-failed-keyword": "oneOf"}	{"valid": true}
+SELECT id, json_schema_valid('{"type":"integer","minimum":0}', concat('', x)) FROM n ORDER BY id;
+id	json_schema_valid('{"type":"integer","minimum":0}', concat('', x))
+1	1
+2	0
+3	1
+4	NULL
+5	1
+6	1
