@@ -31,6 +31,7 @@ the pages are those of the MySQL-mode functions of the 4.4.2 documentation.
 | `format_pico_time` | the same with the units `ns` to `d` of picoseconds | `ob_expr_format_pico_time.cpp` |
 | `json_append` | `JSON_ARRAY_APPEND` | `ob_expr_json_append.cpp` |
 | `json_member_of` | `v MEMBER OF (a)`: `v` is an element of the JSON array `a`, or is `a` | `ob_expr_json_member_of.cpp` |
+| `to_char` | `TO_CHAR (x)`: the text of `x` (a string unchanged). `TO_CHAR (x, fmt)`: a number, or a string read as a number, formatted by an Oracle number format model (`0 9 , . $ B C D EEEE G L MI PR RN S TM TM9 TME U V X FM`; the checks of the elements and their places, the width with a place for the sign, `#` when the integer part does not fit, rounding half away from zero, a double written first with its shortest digits; `C` is `USD`, `L` and `U` are `$`, `D` and `G` are `.` and `,`); a date, a datetime or a time formatted by an Oracle datetime format model (the elements of `ObDFMFlag::PATTERN`, the longest which matches; names in the case of the element, padded unless `FM`; a time has the date `0000-00-00`; `FF7`-`FF9` and the time-zone elements fail, `YEAR` is not supported; at most 78 characters of format and 100 of result) | `ob_expr_oracle_to_char.cpp`, `ob_number_format_models.cpp`, `ob_time_convert.cpp` (`ob_time_to_str_by_dfm_elems`), `ob_oracle_format_models.cpp` |
 
 Where OceanBase differs from MySQL:
 
