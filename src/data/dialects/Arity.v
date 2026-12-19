@@ -104,7 +104,8 @@ Definition ob_my_arities : list arity :=
    fixed "timestampadd" 3; fixed "to_seconds" 1; range "yearweek" 1 2; fixed "time_to_usec" 1;
    fixed "usec_to_time" 1; fixed "format_bytes" 1; fixed "format_pico_time" 1; atleast "json_append" 3;
    fixed "json_member_of" 2; range "to_char" 1 2;
-   fixed "json_value" 7; fixed "json_query" 9].
+   fixed "json_value" 7; fixed "json_query" 9;
+   fixed "json_schema_valid" 2; fixed "json_schema_validation_report" 2].
 
 (** the table of a dialect, by its name ([vs_name]) *)
 Definition arities_of (dialect : string) : list arity :=

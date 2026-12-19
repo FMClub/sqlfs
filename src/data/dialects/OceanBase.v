@@ -1414,6 +1414,410 @@ Definition ob_json_query (l : list value) : value :=
   | _ => Value_Err "wrong number of arguments"
   end.
 
+
+(** ** [JSON_SCHEMA_VALID] and [JSON_SCHEMA_VALIDATION_REPORT] ([ob_json_schema.cpp])
+
+    The schema is read as the server builds its schema tree: a keyword whose value has the wrong type is ignored
+    ([maxLength] needs a non-negative integer, [minimum] a number, [required] an array, ...), [type] which names no
+    type fails every document, a [$ref] which is a local pointer replaces the other keywords of its schema (a
+    pointer which finds no object is ignored; [#] at the root of the document holds), and a [$ref] which is not
+    local is an error. The keywords are checked in the order of the server: [$ref], [type], [enum], then those of
+    the type of the document ([maximum], [minimum], [multipleOf] in doubles; [maxLength], [minLength] in bytes,
+    [pattern]; [maxProperties], [minProperties], [required], [dependencies], [additionalProperties], which allows
+    the keys of [properties], [required] and [dependencies] and those of [patternProperties]; [maxItems],
+    [minItems], [additionalItems], [uniqueItems], where an integer and a double differ), then the members or the
+    elements (keys in the order of the stored object) with the schemas which apply to them, then [dependencies]
+    with a schema, [allOf], [anyOf], [oneOf] and [not] (a composition of empty schemas only is ignored, but [not] of an empty schema fails). *)
+
+Definition js_get (k : string) (j : json) : option json :=
+  match j with
+  | JObj l => match find (fun m => String.eqb (fst m) k) l with Some m => Some (snd m) | None => None end
+  | _ => None
+  end.
+
+Definition js_has (k : string) (j : json) : bool := match js_get k j with Some _ => true | None => false end.
+
+Definition js_full (j : option json) : option json :=
+  match j with Some (JObj (_ :: _)) => j | _ => None end.
+
+Definition js_is_obj (j : json) : bool := match j with JObj _ => true | _ => false end.
+
+Definition js_int (t : string) : bool :=
+  match ob_int_text t with
+  | Some z => negb ((z <? -9223372036854775808) || (z >? 18446744073709551615))
+  | None => false
+  end.
+
+(** an integer of [BIGINT] ([J_INT]), the type of [maxLength] and the like *)
+Definition js_sint (j : option json) : option Z :=
+  match j with
+  | Some (JNum t) => match ob_int_text t with
+                     | Some z => if (z <? 0) || (z >? 9223372036854775807) then None else Some z
+                     | None => None end
+  | _ => None
+  end.
+
+(** the value of a number: an integer exactly, any other number as a double *)
+Definition js_num (t : string) : Qc :=
+  match ob_int_text t with
+  | Some z => if js_int t then Qc_of_Z z else dbl (inject_Z z)
+  | None => match jnum_q t with Some q => dbl (this q) | None => Qc_of_Z 0 end
+  end.
+
+Definition js_kinds (d : json) : list string :=
+  match d with
+  | JNull => "null" :: nil
+  | JBool _ => "boolean" :: nil
+  | JStr _ => "string" :: nil
+  | JNum t => if js_int t then "integer" :: "number" :: nil else "number" :: nil
+  | JObj _ => "object" :: nil
+  | JArr _ => "array" :: nil
+  end.
+
+Definition js_type_names : list string :=
+  "string" :: "number" :: "integer" :: "boolean" :: "null" :: "object" :: "array" :: nil.
+
+Definition js_types (t : json) : list string :=
+  let one (e : json) := match e with
+                        | JStr s => if existsb (String.eqb s) js_type_names then s :: nil else nil
+                        | _ => nil end in
+  match t with JArr l => flat_map one l | _ => one t end.
+
+(** equality of [enum] and of the values of [uniqueItems] which are containers: numbers by their value *)
+Fixpoint js_eq (a b : json) : bool :=
+  match a, b with
+  | JNum x, JNum y => Qc_eq_bool (js_num x) (js_num y)
+  | JStr x, JStr y => String.eqb x y
+  | JBool x, JBool y => Bool.eqb x y
+  | JNull, JNull => true
+  | JArr l, JArr m =>
+    (fix go (l m : list json) := match l, m with
+                                 | nil, nil => true
+                                 | x :: l', y :: m' => js_eq x y && go l' m'
+                                 | _, _ => false end) l m
+  | JObj l, JObj m =>
+    (fix go (l m : list (string * json)) := match l, m with
+                                            | nil, nil => true
+                                            | (k, x) :: l', (k', y) :: m' => String.eqb k k' && js_eq x y && go l' m'
+                                            | _, _ => false end) l m
+  | _, _ => false
+  end.
+
+(** [uniqueItems]: an integer and a double are different elements *)
+Definition js_same_item (a b : json) : bool :=
+  match a, b with
+  | JNum x, JNum y => Bool.eqb (js_int x) (js_int y) && js_eq a b
+  | _, _ => js_eq a b
+  end.
+
+Fixpoint js_has_dup (l : list json) : bool :=
+  match l with nil => false | x :: r => existsb (js_same_item x) r || js_has_dup r end.
+
+(** [multipleOf] in doubles: [|x| - floor (|x| / |m|) * |m| > 0] fails (a zero [m] gives NaN, which holds) *)
+Definition js_multiple (x m : Qc) : bool :=
+  let ax := dbl (Qabs.Qabs (this (dbl (this x)))) in
+  let am := dbl (Qabs.Qabs (this (dbl (this m)))) in
+  if Qc_eq_bool am (Qc_of_Z 0) then true else
+  let q := this (dbl (Qdiv (this ax) (this am))) in
+  let f := Z.div (Qnum q) (Zpos (Qden q)) in
+  let r := dbl (Qminus (this ax) (this (dbl (Qmult (inject_Z f) (this am))))) in
+  negb (Qc_lt_bool (Qc_of_Z 0) r).
+
+(** [pattern] ([std::regex_search]); [None] for a pattern which is not valid *)
+Definition js_match (p s : string) : option bool :=
+  match rx_like (my_rx_coll ob_my_default_session Coll_Binary) false (Value_string (Some s) :: Value_string (Some p) :: nil) with
+  | true3 => Some true
+  | false3 => Some false
+  | _ => None
+  end.
+
+Definition js_legal_name (k : string) : bool :=
+  String.eqb k "#" ||
+  match chars k with
+  | nil => true
+  | c :: r => let letter (c : ascii) := let n := nat_of_ascii c in
+                                       ((65 <=? n) && (n <=? 90)) || ((97 <=? n) && (n <=? 122)) ||
+                                       Ascii.eqb c "-"%char || Ascii.eqb c "_"%char in
+              letter c && forallb (fun c => letter c || ascii_is_digit c) r
+  end%nat.
+
+Fixpoint js_split (l : list ascii) (cur : string) : list string :=
+  match l with
+  | nil => cur :: nil
+  | c :: r => if Ascii.eqb c "/"%char then cur :: js_split r "" else js_split r (cur ++ String c EmptyString)
+  end.
+
+(** the local pointer of a [$ref] which the server takes, split at its [/] *)
+Definition js_ref (s : json) : option (list string) :=
+  match js_get "$ref" s with
+  | Some (JStr r) => let ks := js_split (chars r) "" in
+                     match ks with
+                     | k :: _ => if String.eqb k "#" && forallb js_legal_name ks then Some ks else None
+                     | nil => None end
+  | _ => None
+  end.
+
+Fixpoint js_walk (root : json) (cur : option json) (ks : list string) : option json :=
+  match ks with
+  | nil => cur
+  | k :: r => if String.eqb k "" then None
+              else if String.eqb k "#" then js_walk root (Some root) r
+              else match cur with Some c => js_walk root (js_get k c) r | None => None end
+  end.
+
+Definition js_lt (d v : json) : option comparison :=
+  match d, v with JNum x, JNum y => Some (Qccompare (js_num x) (js_num y)) | _, _ => None end.
+
+(** the keywords of the type of the document; the failed keyword *)
+Definition js_specific (s d : json) : option string :=
+  let bound (k : string) := match js_get k s with Some (JNum _ as v) => Some v | _ => None end in
+  let excl (k : string) := match js_get k s with Some (JBool true) => true | _ => false end in
+  let first (l : list (bool * string)) := match find fst l with Some (_, k) => Some k | None => None end in
+  match d with
+  | JNum t =>
+    let cmp (k : string) := match bound k with Some v => js_lt d v | None => None end in
+    let mx := cmp "maximum" in
+    let mn := cmp "minimum" in
+    first ((match mx with Some Gt => negb (excl "exclusiveMaximum") | _ => false end, "maximum")
+           :: (match mn with Some Lt => negb (excl "exclusiveMinimum") | _ => false end, "minimum")
+           :: (match mx with Some Lt | None => false | _ => excl "exclusiveMaximum" end, "maximum")
+           :: (match mn with Some Gt | None => false | _ => excl "exclusiveMinimum" end, "minimum")
+           :: (match js_get "multipleOf" s with
+               | Some (JNum m) => let mq := js_num m in
+                                  if Qc_lt_bool mq (Qc_of_Z 0) then false else negb (js_multiple (js_num t) mq)
+               | _ => false end, "multipleOf") :: nil)
+  | JStr x =>
+    let n := Z.of_nat (String.length x) in
+    first ((match js_sint (js_get "maxLength" s) with Some m => n >? m | None => false end, "maxLength")
+           :: (match js_sint (js_get "minLength" s) with Some m => n <? m | None => false end, "minLength")
+           :: (match js_get "pattern" s with
+               | Some (JStr p) => match js_match p x with Some false => true | _ => false end
+               | _ => false end, "pattern") :: nil)
+  | JObj l =>
+    let n := Z.of_nat (List.length l) in
+    let keys := map fst l in
+    let present (k : string) := existsb (String.eqb k) keys in
+    let strs (a : list json) := flat_map (fun e => match e with JStr k => k :: nil | _ => nil end) a in
+    let props := match js_get "properties" s with Some (JObj ((_ :: _) as p)) => map fst p | _ => nil end in
+    let req := match js_get "required" s with Some (JArr a) => strs a | _ => nil end in
+    let deps := match js_get "dependencies" s with Some (JObj p) => p | _ => nil end in
+    let pats := match js_get "patternProperties" s with Some (JObj p) => map fst p | _ => nil end in
+    let allowed (k : string) := existsb (String.eqb k) (props ++ req ++ map fst deps)
+                                || existsb (fun p => match js_match p k with Some true => true | _ => false end) pats in
+    first ((match js_sint (js_get "maxProperties" s) with Some m => n >? m | None => false end, "maxProperties")
+           :: (match js_sint (js_get "minProperties" s) with Some m => n <? m | None => false end, "minProperties")
+           :: (negb (forallb present req), "required")
+           :: (existsb (fun m => match snd m with
+                                 | JArr ((_ :: _) as a) => present (fst m) && negb (forallb present (strs a))
+                                 | _ => false end) deps, "dependencies")
+           :: (match js_get "additionalProperties" s with
+               | Some (JBool false) => negb (forallb allowed keys)
+               | _ => false end, "additionalProperties") :: nil)
+  | JArr l =>
+    let n := Z.of_nat (List.length l) in
+    let tuple := match js_get "items" s with Some (JArr ((_ :: _) as a)) => Some (List.length a) | _ => None end in
+    first ((match js_sint (js_get "maxItems" s) with Some m => n >? m | None => false end, "maxItems")
+           :: (match js_sint (js_get "minItems" s) with Some m => n <? m | None => false end, "minItems")
+           :: (match tuple, js_get "additionalItems" s with
+               | Some t, Some (JBool false) => n >? Z.of_nat t
+               | _, _ => false end, "additionalItems")
+           :: (match js_get "uniqueItems" s with Some (JBool true) => js_has_dup l | _ => false end, "uniqueItems")
+           :: nil)
+  | _ => None
+  end.
+
+(** the schemas of the member [k] *)
+Definition js_member_schemas (s : json) (k : string) : list json :=
+  let props := match js_get "properties" s with Some p => js_full (js_get k p) | None => None end in
+  let pats := match js_get "patternProperties" s with
+              | Some (JObj p) => flat_map (fun m => match js_match (fst m) k, js_full (Some (snd m)) with
+                                                    | Some true, Some v => v :: nil
+                                                    | _, _ => nil end) p
+              | _ => nil end in
+  match props, pats with
+  | None, nil => match js_full (js_get "additionalProperties" s) with Some v => v :: nil | None => nil end
+  | _, _ => match props with Some v => v :: pats | None => pats end
+  end.
+
+(** the schemas of the element [i] *)
+Definition js_item_schemas (s : json) (i : nat) : list json :=
+  match js_get "items" s with
+  | Some (JObj (_ :: _) as v) => v :: nil
+  | Some (JArr ((_ :: _) as a)) =>
+    match nth_error a i with
+    | Some v => match js_full (Some v) with Some v => v :: nil | None => nil end
+    | None => match js_full (js_get "additionalItems" s) with Some v => v :: nil | None => nil end
+    end
+  | _ => nil
+  end.
+
+(** the subschemas of a composition which the server keeps: an array of objects, not all empty *)
+Definition js_comp (s : json) (k : string) : option (list json) :=
+  match js_get k s with
+  | Some (JArr ((_ :: _) as a)) => if existsb (fun e => match e with JObj (_ :: _) => true | _ => false end) a
+                                 then Some a else None
+  | _ => None
+  end.
+
+(** [None] when the fuel runs out; [Some None] when the document is valid; otherwise the failed keyword, the
+    location in the document and the location in the schema *)
+Fixpoint js_valid (fuel : nat) (root : json) (atroot : bool) (ss : list json) (d : json) (dp sp : string)
+  : option (option (string * string * string)) :=
+  match fuel with
+  | O => None
+  | S f =>
+    let fail (k : string) := Some (Some (k, dp, sp)) in
+    (* a subschema checked against this value: [None] when the fuel runs out *)
+    let holds (sub : json) : option bool :=
+        match js_valid f root atroot (sub :: nil) d dp sp with Some None => Some true | Some (Some _) => Some false | None => None end in
+    let fix run (l : list (unit -> option (option (string * string * string)))) :=
+        match l with nil => Some None | c :: r => match c tt with Some None => run r | x => x end end in
+    let plain := flat_map (fun s => match js_ref s with Some _ => nil | None => s :: nil end) ss in
+    (* [$ref], [type], [enum] *)
+    let public (s : json) (_ : unit) :=
+        match js_ref s with
+        | Some ks =>
+          let target := if Nat.eqb (List.length ks) 1 then Some root else js_walk root None ks in
+          if Nat.eqb (List.length ks) 1 && atroot then Some None else
+          match target with
+          | Some (JObj _ as t) => match js_valid f root true (t :: nil) d "#" "#" with
+                                  | Some None => Some None | Some (Some _) => fail "$ref" | None => None end
+          | _ => Some None
+          end
+        | None =>
+          let ty := match js_get "type" s with
+                    | Some t => existsb (fun k => existsb (String.eqb k) (js_types t)) (js_kinds d)
+                    | None => true end in
+          if negb ty then fail "type" else
+          match js_get "enum" s with
+          | Some (JArr ((_ :: _) as a)) => if existsb (js_eq d) a then Some None else fail "enum"
+          | _ => Some None
+          end
+        end in
+    let specific (s : json) (_ : unit) := match js_specific s d with Some k => fail k | None => Some None end in
+    let children (_ : unit) :=
+        match d with
+        | JObj l => run (map (fun m => fun (_ : unit) =>
+                                match flat_map (fun s => js_member_schemas s (fst m)) plain with
+                                | nil => Some None
+                                | cs => js_valid f root false cs (snd m) (dp ++ "/" ++ fst m) (sp ++ "/properties/" ++ fst m)
+                                end) l)
+        | JArr l => run (map (fun im => fun (_ : unit) =>
+                                 let i := string_of_Z (Z.of_nat (fst im)) in
+                                 match flat_map (fun s => js_item_schemas s (fst im)) plain with
+                                 | nil => Some None
+                                 | cs => js_valid f root false cs (snd im) (dp ++ "/" ++ i) (sp ++ "/items/" ++ i)
+                                 end) (combine (seq 0 (List.length l)) l))
+        | _ => Some None
+        end in
+    let compositions (s : json) (_ : unit) :=
+        let check (k : string) (ok : list bool -> bool) :=
+            fun (_ : unit) =>
+              match js_comp s k with
+              | Some subs => let fix all (l : list json) : option (list bool) :=
+                                 match l with nil => Some nil
+                                 | x :: r => match holds x, all r with Some b, Some bs => Some (b :: bs) | _, _ => None end end in
+                             match all subs with Some bs => if ok bs then Some None else fail k | None => None end
+              | None => Some None
+              end in
+        run ((fun (_ : unit) =>
+                match js_get "dependencies" s, d with
+                | Some (JObj p), JObj l =>
+                  let fix go (p : list (string * json)) :=
+                      match p with
+                      | nil => Some None
+                      | (k, (JObj (_ :: _) as sub)) :: r =>
+                        if existsb (fun m => String.eqb (fst m) k) l then
+                          match holds sub with Some true => go r | Some false => fail "dependencies" | None => None end
+                        else go r
+                      | _ :: r => go r
+                      end in go p
+                | _, _ => Some None
+                end)
+             :: check "allOf" (forallb (fun b => b))
+             :: check "anyOf" (existsb (fun b => b))
+             :: check "oneOf" (fun bs => Nat.eqb (List.length (filter (fun b => b) bs)) 1)
+             :: (fun (_ : unit) => match js_get "not" s with
+                                   | Some (JObj _ as sub) => match holds sub with Some true => fail "not" | Some false => Some None | None => None end
+                                   | _ => Some None end)
+             :: nil) in
+    run (map public ss ++ map specific plain ++ children :: map compositions plain)
+  end.
+
+(** a [$ref] anywhere in the schema which is not a local pointer: the server does not support it *)
+Fixpoint js_ext_ref (fuel : nat) (j : json) : bool :=
+  match fuel with
+  | O => false
+  | S f => match j with
+           | JObj l => existsb (fun m => (String.eqb (fst m) "$ref"
+                                          && match snd m with JStr r => negb (String.prefix "#" r) | _ => false end)
+                                         || js_ext_ref f (snd m)) l
+           | JArr l => existsb (js_ext_ref f) l
+           | _ => false
+           end
+  end.
+
+(** a composition or a tuple of [items] with an element which is not an object, in a subschema which the server
+    builds (an error, [OB_ERR_TYPE_OF_JSON_SCHEMA]) *)
+Fixpoint js_bad (fuel : nat) (s : json) : bool :=
+  match fuel with
+  | O => false
+  | S f =>
+    let ty := match js_get "type" s with Some t => Some (js_types t) | None => None end in
+    let allow (g : string) := match ty with
+                              | None => true
+                              | Some l => existsb (String.eqb g) l || (String.eqb g "number" && existsb (String.eqb "integer") l)
+                              end in
+    let sub (j : json) := match j with JObj _ => js_bad f j | _ => false end in
+    let members (o : option json) := match o with Some (JObj p) => existsb (fun m => sub (snd m)) p | _ => false end in
+    let one (o : option json) := match o with Some j => sub j | None => false end in
+    let arr (k : string) := match js_get k s with
+                            | Some (JArr ((_ :: _) as a)) => if forallb js_is_obj a then existsb sub a else true
+                            | _ => false end in
+    match js_ref s, ty with
+    | Some _, _ | None, Some nil => false
+    | None, _ =>
+      (allow "object" && (members (js_get "properties" s) || members (js_get "patternProperties" s)
+                          || one (js_get "additionalProperties" s) || members (js_get "dependencies" s)))
+      || (allow "array" && (arr "items" || match js_get "items" s with
+                                           | Some (JObj _ as a) => sub a
+                                           | Some (JArr (_ :: _)) => one (js_get "additionalItems" s)
+                                           | _ => false end))
+      || arr "allOf" || arr "anyOf" || arr "oneOf" || one (js_get "not" s)
+    end
+  end.
+
+(** a member of the report *)
+Definition js_member (k : string) (v : json) : string * json := (k, v).
+
+Definition ob_json_schema (report : bool) (l : list value) : value :=
+  match l with
+  | sv :: dv :: nil =>
+    match my_json_doc sv, my_json_doc dv with
+    | None, _ | _, None => Value_Err "Invalid JSON text in argument."
+    | Some None, _ | _, Some None => if report then Value_J None else Value_Z None
+    | Some (Some s0), Some (Some d0) =>
+      let s := normalize s0 in
+      let d := normalize d0 in
+      if negb (js_is_obj s) then Value_Err "Invalid JSON type in argument, should be object."
+      else if js_ext_ref 1000 s then Value_Err "This version doesn't yet support 'references in JSON Schema."
+      else if js_bad 1000 s then Value_Err "Invalid JSON type in argument, should be object."
+      else match js_valid 200 s true (s :: nil) d "#" "#" with
+           | None => Value_Err "JSON_SCHEMA_VALID: a schema nested this deep is not modelled"
+           | Some None => if report then VJ 0 (JObj (js_member "valid" (JBool true) :: nil)) else Value_Z (Some 1)
+           | Some (Some (k, dp, sp)) =>
+             if report then
+               VJ 0 (JObj (js_member "valid" (JBool false)
+                           :: js_member "reason" (JStr ("The JSON document location '" ++ dp ++ "' failed requirement '" ++ k
+                                               ++ "' at JSON Schema location '" ++ sp))
+                           :: js_member "schema-location" (JStr sp) :: js_member "document-location" (JStr dp)
+                           :: js_member "schema-failed-keyword" (JStr k) :: nil))
+             else Value_Z (Some 0)
+           end
+    end
+  | _ => Value_Err "wrong number of arguments"
+  end.
+
 Local Open Scope string_scope.
 Local Open Scope Z_scope.
 
@@ -1466,6 +1870,7 @@ Definition ob_my_funs (eq3 : value -> value -> bool3) (base : string -> option (
   :: ("nvl", b "ifnull")
   :: ("to_char", ob_to_char (b "concat"))
   :: ("json_value", ob_json_value) :: ("json_query", ob_json_query)
+  :: ("json_schema_valid", ob_json_schema false) :: ("json_schema_validation_report", ob_json_schema true)
   :: ("lnnvl", fun l => match l with
                         | v :: nil => Value_Z (Some (match my_truth v with true3 => 0 | _ => 1 end))
                         | _ => Value_Err "Incorrect parameter count in the call to native function 'lnnvl'" end)

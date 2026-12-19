@@ -353,6 +353,10 @@ in `tools/spec/oceanbase/` (`probe.py`; outputs in `tools/spec/oceanbase/4.4.2.1
   number as a double: `1.50` is `1.5`, `1e2` is `100.0`); the model (`ob_json_value`, `ob_json_query`, `ob_jnorm` of
   `OceanBase.v`) gives every answer. The returned types `FLOAT`, `DATE`, `DATETIME`, `TIME`, `YEAR` and `BINARY` are not
   modelled.
+- **`JSON_SCHEMA_VALID` and `JSON_SCHEMA_VALIDATION_REPORT` (2026-12-19).** 88 more queries on the same server cover
+  every keyword of draft 4, the values of the wrong type which the server ignores, local and remote `$ref`, the
+  compositions, the order in which the server checks the keywords and the locations of its report; the model
+  (`js_valid` of `OceanBase.v`) gives every answer, those of the last 14 queries written after the model.
 - The run found one error of the MySQL family kernel, corrected in `MySQL.v` (`my_z_arg`): an integer argument given
   as a string is the integer it starts with, not its rounded value (`CAST('12.5' AS SIGNED)` and `repeat('x', '2.6')`
   give 12 and `'xx'`; the same on MySQL 8.4.13, MariaDB 12.0.2 and TiDB 8.5.3, run on the same day).
