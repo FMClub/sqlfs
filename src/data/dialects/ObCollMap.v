@@ -21,9 +21,9 @@
       [SUM], [AVG] and the variances ("Not supported feature or function"), [GROUP_CONCAT] and the bit
       aggregates ("Invalid data type for the operation"), [JSON_ARRAYAGG] and [JSON_OBJECTAGG] ("Invalid
       argument"); [COUNT] counts them;
-    - the sort keys ([ob_sort_key_error], the predicate ["sort key"] of [SqlFull.key_raises]): a collection as a
-      key of [ORDER BY], [GROUP BY], [PARTITION BY] or the [ORDER BY] of a window is "Invalid data type for the
-      operation" ([DISTINCT] and the set operations, which hash, accept it).
+    - the sort keys ([ob_sort_key_error], the [vs_key_error] of the dialect, [key_error] of [SqlFull]): a
+      collection as a key of [ORDER BY], [GROUP BY], [PARTITION BY] or the [ORDER BY] of a window is "Invalid data
+      type for the operation" ([DISTINCT] and the set operations, which hash, accept it).
     The equality of two maps is [coll_eq] of [ObCollections.v]: the keys, then the values, each converted to
     the type of the two sides. *)
 Require Import List String Ascii Bool ZArith.
@@ -151,9 +151,8 @@ Definition ob_coll_agg (base : string -> option (list value -> value)) (name : s
   | o, _ => o
   end.
 
-(** a collection as a key of [ORDER BY], [GROUP BY] or a window (the predicate ["sort key"] of [SqlFull]) *)
-Definition ob_sort_key_error (p : string) (l : list value) : bool :=
-  String.eqb p "sort key" && existsb (fun v => is_coll v && negb (is_null v)) l.
+(** a collection as a key of [ORDER BY], [GROUP BY] or a window ([vs_key_error], [key_error] of [SqlFull]) *)
+Definition ob_sort_key_error (v : value) : bool := is_coll v && negb (is_null v).
 
 (** ** The column of a set operation, and the identity of two collections
 

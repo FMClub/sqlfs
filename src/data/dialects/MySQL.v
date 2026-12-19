@@ -1471,7 +1471,8 @@ Definition mysql_vs (name : string) (supports : feature -> bool) : vsem :=
           (* a double; of 10 decimals in MariaDB ([Item_sum_percent_rank], [Item_sum_cume_dist]: [decimals = 10]) *)
           (fun q => let v := to_float false (Q2Qc q) in
                     if is_maria then with_fdec (Some 10%nat) v else v)
-          Cell_Value.
+          Cell_Value
+          (fun _ => false).
 
 End Session.
 
@@ -1508,7 +1509,7 @@ Definition my_round_dec_vs (d : vsem) : vsem :=
      vs_window_arg := vs_window_arg d; vs_window_result := vs_window_result d;
      vs_tmp_store := vs_tmp_store d; vs_merge_subquery_items := vs_merge_subquery_items d;
      vs_tmp_dedup := vs_tmp_dedup d;
-     vs_table_fun := vs_table_fun d; vs_of_rat := vs_of_rat d; vs_client := vs_client d |}.
+     vs_table_fun := vs_table_fun d; vs_of_rat := vs_of_rat d; vs_client := vs_client d; vs_key_error := vs_key_error d |}.
 
 (** MySQL 9.4 (9.4.0, the release of the ValScope paper). Its default session is that of 8.4 (the same [sql_mode],
     [collation_server] [utf8mb4_0900_ai_ci], [div_precision_increment] 4, [group_concat_max_len] 1024: [SHOW GLOBAL
