@@ -84,8 +84,8 @@ A `FLOAT` is written with 6 significant digits at the top level and in an array 
 ## Collections, group 2: search, set, aggregate and arithmetic of arrays (`ObCollSet.v`)
 
 Checked on the same server by `tools/spec/oceanbase/collections-set.test` (answers in
-`tools/spec/oceanbase/4.4.2.1/collections-set.result`, checked by `src/testing/Test_OB442_collections_set.v`; the
-differences of `collections-set.known` are those of group 1). See `docs/COLLECTIONS.md` for the values. The common
+`tools/spec/oceanbase/4.4.2.1/collections-set.result`, checked by `src/testing/Test_OB442_collections_set.v`, which
+finds no difference). See `docs/COLLECTIONS.md` for the values. The common
 type of two element types (`calc_join`, `ObExprResultTypeUtil::get_array_calc_type`): a string when one is a string,
 `BIGINT` for two integers (an unsigned integer above the range of `BIGINT` becomes its largest value), `DOUBLE`
 otherwise; an array of arrays never meets an array of scalars ("array type mismatch"). A decimal searched in an array

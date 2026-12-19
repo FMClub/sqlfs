@@ -170,3 +170,7 @@ SELECT [1,2] - [[1],[2]];
 SELECT t.id, u.x FROM t, unnest(array_remove([1,2,3], t.id)) AS u(x) ORDER BY t.id, u.x;
 SELECT array_agg(c ORDER BY c DESC), array_agg(b ORDER BY b, id) FROM t;
 SELECT id, array_sum(array_agg(a ORDER BY id)) FROM t GROUP BY id ORDER BY id;
+# the constructor of arrays of arrays of different element types (ObCollections.v, join_elem_type)
+SELECT [[2],[1.0]], [[1],['a']], [[1],[CAST(0.5 AS FLOAT)]], [[CAST(1 AS UNSIGNED)],[-1]], [[[1]],[[2.5]]], [[1],NULL,[0.5]];
+SELECT [[1],[[1]]];
+SELECT array_contains([1], 1.00000001), array_contains([CAST(0.5 AS FLOAT)], 0.50000001), array_contains([CAST(0.5 AS FLOAT)], 0.500000001);

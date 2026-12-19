@@ -121,10 +121,10 @@ What each group also owns, besides its names:
    differences, `+`/`-` in the common type and `*` in `FLOAT`; `array_agg` is in the aggregates of
    `OceanBaseMySQL` (the translator reads `array_agg (e ORDER BY k)` and skips an `array_agg` over a table without
    `ORDER BY`: the model does not keep the order of the rows), `unnest` in its table functions, and `e = ANY (a)` is
-   translated to `array_contains (a, e)`. `collections-set.test` (144 queries, 12 of them held out, written after the
-   model): 8 differences, all of group 1 (`CAST(x AS FLOAT)` is read as a `DOUBLE`; the constructor rejects
-   `[[2],[1.0]]`). The core constructor also differs from the server for `[18446744073709551615, 1]` (the server
-   gives `ARRAY(BIGINT)`, `[9223372036854775807,1]`) and `[CAST(0.1 AS FLOAT), 1]` (`ARRAY(DOUBLE)`): group 1.
+   translated to `array_contains (a, e)`. The constructor joins arrays of arrays of different element types
+   (`join_types_n` of `ObCollections.v`: `[[2],[1.0]]` is an `ARRAY(ARRAY(DOUBLE))`, `[[1],['a']]` an
+   `ARRAY(ARRAY(VARCHAR(262144)))`). `collections-set.test`: 147 queries (15 of them held out, written after the
+   model), no difference.
 3. `map(k1, v1, ...)`, map columns, `=`/`!=` of maps (insensitive to the order of the keys), and the statements on
    collections which are errors on the server: `ORDER BY`, `GROUP BY`, `MAX` of a collection ("Invalid data
    type for the operation", "Invalid argument"; the model groups and orders them structurally today), the type of a

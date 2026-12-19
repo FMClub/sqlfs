@@ -1988,16 +1988,12 @@ FUNS = {'date_add', 'date_sub', 'bin', 'oct', 'conv', 'crc32', 'inet_aton', 'ine
         'json_append', 'json_member_of', 'utc_timestamp', 'json_value', 'json_query',
         'json_schema_valid', 'json_schema_validation_report',
         # the collections of OceanBase (ObCollections.v and the tables of its groups, docs/COLLECTIONS.md)
-<<<<<<< HEAD
         'array', 'element_at', 'cardinality', 'array_length', 'array_to_string', 'string_to_array', 'array_range',
-        'array_append', 'array_prepend', 'array_concat', 'array_slice'}
-=======
-        'array',
+        'array_append', 'array_prepend', 'array_concat', 'array_slice',
         # group 2 (ObCollSet.v)
         'array_contains', 'array_contains_all', 'array_overlaps', 'array_position', 'array_distinct', 'array_remove',
         'array_compact', 'array_sort', 'array_union', 'array_intersect', 'array_except', 'array_sum', 'array_avg',
         'array_min', 'array_max', 'array_difference'}
->>>>>>> 68cd69b (Model the collections of OceanBase: search, set, aggregate and arithmetic of arrays (group 2))
 ALIAS = {'ucase': 'upper', 'lcase': 'lower', 'character_length': 'char_length'}
 
 

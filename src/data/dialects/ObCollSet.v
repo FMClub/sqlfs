@@ -106,12 +106,14 @@ Fixpoint ndigits (fuel : nat) (z : Z) : nat :=
   | S f => if Z.ltb z 10 then 1 else S (ndigits f (z / 10))
   end.
 
-(** the element type of a searched scalar; a decimal is a [FLOAT] up to 9 digits ([DECIMAL_INT_32]) *)
+(** the element type of a searched scalar; a decimal is a [FLOAT] up to a precision of 9 ([DECIMAL_INT_32]):
+    [0.1] and [1.00000001] are, [0.100000001] (precision 10) is not *)
 Definition scalar_type (v : value) : option string :=
   match v with
   | Value_D (Some (q, _, s)) =>
-    let z := Z.abs (Qc_floor (Qcmult q (Q2Qc (inject_Z (10 ^ Z.of_nat s))))) in
-    Some (if Nat.leb (Nat.max (ndigits 40 z) s) 9 then "FLOAT" else "DOUBLE")
+    (* the precision of the literal: the digits of its integer part (at least one) and its scale *)
+    let z := Z.abs (Qc_floor q) in
+    Some (if Nat.leb (ndigits 40 z + s) 9 then "FLOAT" else "DOUBLE")
   | Value_A _ => None
   | _ => elem_type_of v
   end.
