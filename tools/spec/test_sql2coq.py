@@ -514,6 +514,19 @@ def minus_per_dialect():
         assert 'set_op_ Diff Set_Distinct' in case(out, 'a:0'), (d, out)
 
 
+@test
+def json_value_query_clauses():
+    """JSON_VALUE and JSON_QUERY: the clauses RETURNING, ON EMPTY, ON ERROR and the wrapper become arguments."""
+    out = translate('OceanBaseMySQL', {'a': (
+        "SELECT json_value('{\"a\":1}', '$.b' RETURNING DECIMAL(5,2) DEFAULT 3 ON EMPTY ERROR ON ERROR);\n"
+        "x\n3.00\n"
+        "SELECT json_query('[1]', '$[*]' RETURNING JSON WITH CONDITIONAL WRAPPER EMPTY ARRAY ON ERROR);\n"
+        "x\n1\n")})['a']
+    c0, c1 = case(out, 'a:0'), case(out, 'a:1')
+    assert '(fn "json_value"' in c0 and '(str "DECIMAL(5,2)")' in c0 and '(str "DEFAULT")' in c0 and '(str "ERROR")' in c0, out
+    assert '(fn "json_query"' in c1 and '(str "CONDITIONAL")' in c1 and '(str "EMPTY ARRAY")' in c1, out
+
+
 def main():
     failed = 0
     for t in TESTS:

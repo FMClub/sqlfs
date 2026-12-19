@@ -677,3 +677,94 @@ id	to_char(d, '9.99')	to_char(d, 'TM')	to_char(d)
 4	NULL	NULL	NULL
 5	 3.33	3.33	3.33
 6	 2.50	2.5	2.50
+SELECT json_value('{"a":1}', '$.a'), json_value('{"a":"x"}', '$.a'), json_value('{"a":[1, 2]}', '$.a'), json_value('{"a":{"b":true}}', '$.a');
+json_value('{"a":1}', '$.a')	json_value('{"a":"x"}', '$.a')	json_value('{"a":[1, 2]}', '$.a')	json_value('{"a":{"b":true}}', '$.a')
+1	x	[1, 2]	{"b": true}
+SELECT json_value('{"a":null}', '$.a'), json_value('{"a":1}', '$.b'), json_value('[1, 2]', '$[*]'), json_value('xx', '$.a');
+json_value('{"a":null}', '$.a')	json_value('{"a":1}', '$.b')	json_value('[1, 2]', '$[*]')	json_value('xx', '$.a')
+NULL	NULL	NULL	NULL
+SELECT json_value('{"a":true}', '$.a'), json_value('{"a":1.50}', '$.a'), json_value('"s"', '$');
+json_value('{"a":true}', '$.a')	json_value('{"a":1.50}', '$.a')	json_value('"s"', '$')
+true	1.5	s
+SELECT json_value('{"a":1}', '$.b' DEFAULT 'd' ON EMPTY), json_value('[1, 2]', '$[*]' DEFAULT 'e' ON ERROR), json_value('xx', '$' DEFAULT 'e' ON ERROR);
+json_value('{"a":1}', '$.b' DEFAULT 'd' ON EMPTY)	json_value('[1, 2]', '$[*]' DEFAULT 'e' ON ERROR)	json_value('xx', '$' DEFAULT 'e' ON ERROR)
+d	e	e
+SELECT json_value('{"a":1}', '$.b' ERROR ON EMPTY);
+ERROR 3966: No value was found by 'json_value' on the specified path.
+SELECT json_value('[1, 2]', '$[*]' ERROR ON ERROR);
+ERROR 3967: More than one value was found by 'json_value' on the specified path.
+SELECT json_value('xx', '$' ERROR ON ERROR);
+ERROR 3141: Invalid JSON text in argument.
+SELECT json_value('{"a":1}', '$[');
+ERROR 3143: Invalid JSON path expression.
+SELECT json_value('{"a":2.5}', '$.a' RETURNING SIGNED), json_value('{"a":-2.5}', '$.a' RETURNING SIGNED), json_value('{"a":"12"}', '$.a' RETURNING SIGNED), json_value('{"a":"1.5"}', '$.a' RETURNING SIGNED);
+json_value('{"a":2.5}', '$.a' RETURNING SIGNED)	json_value('{"a":-2.5}', '$.a' RETURNING SIGNED)	json_value('{"a":"12"}', '$.a' RETURNING SIGNED)	json_value('{"a":"1.5"}', '$.a' RETURNING SIGNED)
+2	-2	12	NULL
+SELECT json_value('{"a":true}', '$.a' RETURNING SIGNED), json_value('{"a":"x"}', '$.a' RETURNING SIGNED DEFAULT 7 ON ERROR), json_value('{"a":-1}', '$.a' RETURNING UNSIGNED), json_value('{"a":3}', '$.a' RETURNING UNSIGNED);
+json_value('{"a":true}', '$.a' RETURNING SIGNED)	json_value('{"a":"x"}', '$.a' RETURNING SIGNED DEFAULT 7 ON ERROR)	json_value('{"a":-1}', '$.a' RETURNING UNSIGNED)	json_value('{"a":3}', '$.a' RETURNING UNSIGNED)
+1	7	NULL	3
+SELECT json_value('{"a":"x"}', '$.a' RETURNING SIGNED ERROR ON ERROR);
+ERROR 1690: SIGNED value is out of range in 'json_value'
+SELECT json_value('{"a":1.255}', '$.a' RETURNING DECIMAL(5,2)), json_value('{"a":"1.255"}', '$.a' RETURNING DECIMAL(5,2)), json_value('{"a":12345}', '$.a' RETURNING DECIMAL(5,2)), json_value('{"a":"-3"}', '$.a' RETURNING DECIMAL(5,2));
+json_value('{"a":1.255}', '$.a' RETURNING DECIMAL(5,2))	json_value('{"a":"1.255"}', '$.a' RETURNING DECIMAL(5,2))	json_value('{"a":12345}', '$.a' RETURNING DECIMAL(5,2))	json_value('{"a":"-3"}', '$.a' RETURNING DECIMAL(5,2))
+1.26	1.26	NULL	-3.00
+SELECT json_value('{"a":12}', '$.a' RETURNING DECIMAL), json_value('{"a":12.7}', '$.a' RETURNING DECIMAL(4)), json_value('{"a":"1e2"}', '$.a' RETURNING DECIMAL(5,2)), json_value('{"a":"x"}', '$.a' RETURNING DECIMAL(5,2) DEFAULT 1 ON ERROR);
+json_value('{"a":12}', '$.a' RETURNING DECIMAL)	json_value('{"a":12.7}', '$.a' RETURNING DECIMAL(4))	json_value('{"a":"1e2"}', '$.a' RETURNING DECIMAL(5,2))	json_value('{"a":"x"}', '$.a' RETURNING DECIMAL(5,2) DEFAULT 1 ON ERROR)
+12	13	NULL	1.00
+SELECT json_value('{"a":1.5}', '$.a' RETURNING DOUBLE), json_value('{"a":"2.25"}', '$.a' RETURNING DOUBLE), json_value('{"a":"1e2"}', '$.a' RETURNING DOUBLE), json_value('{"a":"x"}', '$.a' RETURNING DOUBLE);
+json_value('{"a":1.5}', '$.a' RETURNING DOUBLE)	json_value('{"a":"2.25"}', '$.a' RETURNING DOUBLE)	json_value('{"a":"1e2"}', '$.a' RETURNING DOUBLE)	json_value('{"a":"x"}', '$.a' RETURNING DOUBLE)
+1.5	2.25	100	NULL
+SELECT json_value('{"a":"abc"}', '$.a' RETURNING CHAR(3)), json_value('{"a":"abcd"}', '$.a' RETURNING CHAR(3)), json_value('{"a":12}', '$.a' RETURNING CHAR(5)), json_value('{"a":"abc"}', '$.a' RETURNING CHAR);
+json_value('{"a":"abc"}', '$.a' RETURNING CHAR(3))	json_value('{"a":"abcd"}', '$.a' RETURNING CHAR(3))	json_value('{"a":12}', '$.a' RETURNING CHAR(5))	json_value('{"a":"abc"}', '$.a' RETURNING CHAR)
+abc	NULL	12	abc
+SELECT json_value('{"a":1}', '$.b' RETURNING SIGNED DEFAULT 3 ON EMPTY), json_value('{"a":"q"}', '$.a' RETURNING SIGNED NULL ON ERROR), json_value('{"a":1}', '$.b' NULL ON EMPTY DEFAULT 'z' ON ERROR);
+json_value('{"a":1}', '$.b' RETURNING SIGNED DEFAULT 3 ON EMPTY)	json_value('{"a":"q"}', '$.a' RETURNING SIGNED NULL ON ERROR)	json_value('{"a":1}', '$.b' NULL ON EMPTY DEFAULT 'z' ON ERROR)
+3	NULL	NULL
+SELECT id, json_value(concat('{"v":', x, '}'), '$.v' RETURNING SIGNED) FROM n ORDER BY id;
+id	json_value(concat('{"v":', x, '}'), '$.v' RETURNING SIGNED)
+1	7
+2	-7
+3	1
+4	NULL
+5	10
+6	0
+SELECT json_query('{"a":[1, 2]}', '$.a' RETURNING JSON), json_query('{"a":1}', '$.a' RETURNING JSON), json_query('{"a":{"b":"c"}}', '$.a' RETURNING JSON), json_query('{"a":null}', '$.a' RETURNING JSON);
+json_query('{"a":[1, 2]}', '$.a' RETURNING JSON)	json_query('{"a":1}', '$.a' RETURNING JSON)	json_query('{"a":{"b":"c"}}', '$.a' RETURNING JSON)	json_query('{"a":null}', '$.a' RETURNING JSON)
+[1, 2]	1	{"b": "c"}	NULL
+SELECT json_query('[1, 2]', '$[*]' RETURNING JSON WITH WRAPPER), json_query('[1, 2]', '$[*]' RETURNING JSON WITH CONDITIONAL WRAPPER), json_query('[1]', '$[*]' RETURNING JSON WITH CONDITIONAL WRAPPER), json_query('[1]', '$[*]' RETURNING JSON WITH UNCONDITIONAL WRAPPER);
+json_query('[1, 2]', '$[*]' RETURNING JSON WITH WRAPPER)	json_query('[1, 2]', '$[*]' RETURNING JSON WITH CONDITIONAL WRAPPER)	json_query('[1]', '$[*]' RETURNING JSON WITH CONDITIONAL WRAPPER)	json_query('[1]', '$[*]' RETURNING JSON WITH UNCONDITIONAL WRAPPER)
+[1, 2]	[1, 2]	1	[1]
+SELECT json_query('[1, 2]', '$[*]' RETURNING JSON), json_query('{"a":1}', '$.b' RETURNING JSON), json_query('xx', '$' RETURNING JSON), json_query(NULL, '$' RETURNING JSON);
+json_query('[1, 2]', '$[*]' RETURNING JSON)	json_query('{"a":1}', '$.b' RETURNING JSON)	json_query('xx', '$' RETURNING JSON)	json_query(NULL, '$' RETURNING JSON)
+NULL	NULL	NULL	NULL
+SELECT json_query('{"a":1}', '$.b' RETURNING JSON EMPTY ON EMPTY), json_query('{"a":1}', '$.b' RETURNING JSON EMPTY OBJECT ON EMPTY), json_query('[1, 2]', '$[*]' RETURNING JSON EMPTY ARRAY ON ERROR), json_query('xx', '$' RETURNING JSON EMPTY OBJECT ON ERROR);
+json_query('{"a":1}', '$.b' RETURNING JSON EMPTY ON EMPTY)	json_query('{"a":1}', '$.b' RETURNING JSON EMPTY OBJECT ON EMPTY)	json_query('[1, 2]', '$[*]' RETURNING JSON EMPTY ARRAY ON ERROR)	json_query('xx', '$' RETURNING JSON EMPTY OBJECT ON ERROR)
+[]	{}	[]	{}
+SELECT json_query('[1, 2]', '$[*]' RETURNING JSON ERROR ON ERROR);
+ERROR 5449: result cannot be returned without array wrapper
+SELECT json_query('{"a":1}', '$.b' RETURNING JSON ERROR ON EMPTY);
+ERROR 5445: JSON_VALUE evaluated to no value
+SELECT json_query('{"a":1}', '$.a');
+ERROR 5443: invalid data type for return value
+SELECT json_query('{"a":1}', '$[' RETURNING JSON);
+ERROR 5454: JSON path expression syntax error ('$[')
+SELECT json_query('[null]', '$[0]' RETURNING JSON WITH WRAPPER), json_query('[null]', '$[0]' RETURNING JSON WITH CONDITIONAL WRAPPER), json_query('{"a":[1]}', '$.a' RETURNING JSON WITHOUT WRAPPER);
+json_query('[null]', '$[0]' RETURNING JSON WITH WRAPPER)	json_query('[null]', '$[0]' RETURNING JSON WITH CONDITIONAL WRAPPER)	json_query('{"a":[1]}', '$.a' RETURNING JSON WITHOUT WRAPPER)
+[null]	NULL	[1]
+SELECT id, json_query(concat('[', x, ']'), '$[0]' RETURNING JSON) FROM n ORDER BY id;
+id	json_query(concat('[', x, ']'), '$[0]' RETURNING JSON)
+1	7
+2	-7
+3	1
+4	NULL
+5	10
+6	0
+SELECT json_value('{"a":1.0}', '$.a'), json_value('{"a":0.10}', '$.a'), json_value('{"a":1e2}', '$.a'), json_value('{"a":1e15}', '$.a'), json_value('{"a":99999999999999999999}', '$.a'), json_value('{"a":1.25e-7}', '$.a');
+json_value('{"a":1.0}', '$.a')	json_value('{"a":0.10}', '$.a')	json_value('{"a":1e2}', '$.a')	json_value('{"a":1e15}', '$.a')	json_value('{"a":99999999999999999999}', '$.a')	json_value('{"a":1.25e-7}', '$.a')
+1.0	0.1	100.0	1e15	1e20	0.000000125
+SELECT json_query('[1e14, 1.5e15, 1234567890123456.7, 1e-16, 12345678901234567890, 18446744073709551616, -9223372036854775809, 0.1e1, {"k":[2.50]}]', '$' RETURNING JSON);
+json_query('[1e14, 1.5e15, 1234567890123456.7, 1e-16, 12345678901234567890, 18446744073709551616, -9223372036854775809, 0.1e1, {"k":[2.50]}]', '$' RETURNING JSON)
+[100000000000000.0, 1.5e15, 1234567890123456.8, 1e-16, 12345678901234567890, 1.8446744073709552e19, -9.223372036854776e18, 1.0, {"k": [2.5]}]
+SELECT json_value('{"a":3.5}', '$.a' RETURNING SIGNED), json_value('{"a":2.6}', '$.a' RETURNING SIGNED), json_value('{"a":-3.5}', '$.a' RETURNING SIGNED), json_value('{"a":2.5}', '$.a' RETURNING UNSIGNED), json_value('{"a":2.5}', '$.a' RETURNING DECIMAL(5,0)), json_value('{"a":1e16}', '$.a' RETURNING SIGNED);
+json_value('{"a":3.5}', '$.a' RETURNING SIGNED)	json_value('{"a":2.6}', '$.a' RETURNING SIGNED)	json_value('{"a":-3.5}', '$.a' RETURNING SIGNED)	json_value('{"a":2.5}', '$.a' RETURNING UNSIGNED)	json_value('{"a":2.5}', '$.a' RETURNING DECIMAL(5,0))	json_value('{"a":1e16}', '$.a' RETURNING SIGNED)
+4	3	-4	2	3	10000000000000000
