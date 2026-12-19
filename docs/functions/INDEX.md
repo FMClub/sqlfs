@@ -107,7 +107,7 @@ Every name of the tables of functions, predicates and aggregates, the files whic
 | `coalesce` | MySQL.v, OceanBase.v, SQLite.v, Values.v | conditional.md |
 | `collate` | MySQL.v, SQLite.v, Values.v | core.md |
 | `concat` | MySQL.v, OceanBase.v, SQLite.v, Values.v | core.md |
-| `concat_ws` | MySQL.v, PostgreSQL.v, SQLite.v | strings.md |
+| `concat_ws` | MySQL.v, PostgreSQL.v, SQLite.v | datetime.md |
 | `connection_id` | SystemFuns.v | system.md |
 | `conv` | MySQL.v | closeout.md |
 | `cos` | ValueKit.v, Values.v | math.md |
@@ -161,12 +161,15 @@ Every name of the tables of functions, predicates and aggregates, the files whic
 | `field` | MySQL.v | strings.md |
 | `find_in_set` | MySQL.v | strings.md |
 | `floor` | MySQL.v, OceanBase.v, ValueKit.v, Values.v | math.md |
-| `format` | MySQL.v, PostgreSQL.v | strings.md |
+| `format` | MySQL.v, PostgreSQL.v | datetime.md |
+| `format_bytes` | OceanBase.v | oceanbase.md |
+| `format_pico_time` | OceanBase.v | oceanbase.md |
 | `found_rows` | SystemFuns.v | system.md |
 | `from_base64` | MySQL.v | strings.md |
 | `from_days` | MySQL.v | datetime.md |
-| `from_unixtime` | MySQL.v | datetime.md |
+| `from_unixtime` | MySQL.v, OceanBase.v | datetime.md |
 | `gcd` | Values.v | math.md |
+| `get_format` | OceanBase.v | oceanbase.md |
 | `greatest` | MySQL.v, OceanBase.v, Values.v | conditional.md |
 | `group_concat` | SQLite.v | aggregates.md |
 | `group_concat_sep` | SQLite.v | core.md |
@@ -183,8 +186,10 @@ Every name of the tables of functions, predicates and aggregates, the files whic
 | `initcap` | OceanBase.v, PostgreSQL.v | strings.md |
 | `insert` | MySQL.v | strings.md |
 | `instr` | MySQL.v, OceanBase.v, SQLite.v | strings.md |
+| `int2ip` | OceanBase.v | oceanbase.md |
 | `interval` | MySQL.v | conditional.md |
 | `interval_index` | MySQL.v | core.md |
+| `ip2int` | OceanBase.v | oceanbase.md |
 | `is` | SQLite.v | conditional.md |
 | `is distinct from` | SQLite.v, Values.v | core.md |
 | `is false` | MySQL.v, SQLite.v, Values.v | core.md |
@@ -202,6 +207,7 @@ Every name of the tables of functions, predicates and aggregates, the files whic
 | `isnull` | MySQL.v | conditional.md |
 | `json` | SQLite.v | core.md |
 | `json_agg` | PostgreSQL.v | aggregates.md |
+| `json_append` | OceanBase.v | oceanbase.md |
 | `json_array` | MySQL.v, SQLite.v | core.md |
 | `json_array_append` | MySQL.v | json_arrays.md |
 | `json_array_insert` | MySQL.v | json_arrays.md |
@@ -218,6 +224,7 @@ Every name of the tables of functions, predicates and aggregates, the files whic
 | `json_insert` | MySQL.v, SQLite.v | json_arrays.md |
 | `json_keys` | MySQL.v | core.md |
 | `json_length` | MySQL.v | core.md |
+| `json_member_of` | OceanBase.v | oceanbase.md |
 | `json_merge` | MySQL.v | json_arrays.md |
 | `json_merge_patch` | MySQL.v | json_arrays.md |
 | `json_merge_preserve` | MySQL.v | json_arrays.md |
@@ -266,13 +273,14 @@ Every name of the tables of functions, predicates and aggregates, the files whic
 | `lit_datetime` | MySQL.v | core.md |
 | `lit_time` | MySQL.v | core.md |
 | `ln` | ValueKit.v, Values.v | math.md |
+| `lnnvl` | OceanBase.v | oceanbase.md |
 | `localtime` | MySQL.v | closeout.md |
 | `localtimestamp` | MySQL.v, Values.v | closeout.md |
 | `locate` | MySQL.v | strings.md |
 | `log` | ValueKit.v, Values.v | math.md |
 | `log10` | ValueKit.v, Values.v | math.md |
 | `log2` | ValueKit.v | math.md |
-| `lower` | MySQL.v, OceanBase.v, SQLite.v, Values.v | core.md |
+| `lower` | MySQL.v, OceanBase.v, PostgreSQL.v, SQLite.v, Values.v | core.md |
 | `lpad` | MySQL.v, OceanBase.v, PostgreSQL.v | strings.md |
 | `ltrim` | MySQL.v, OceanBase.v, PostgreSQL.v, SQLite.v, Values.v | core.md |
 | `make_date` | Values.v | datetime.md |
@@ -285,7 +293,7 @@ Every name of the tables of functions, predicates and aggregates, the files whic
 | `max` | SQLite.v | aggregates.md |
 | `max_scalar` | SQLite.v | core.md |
 | `md5` | MySQL.v, PostgreSQL.v | strings.md |
-| `median` | Aggregates.v | aggregates.md |
+| `median` | Aggregates.v, MySQL.v | aggregates.md |
 | `microsecond` | MySQL.v | core.md |
 | `mid` | MySQL.v | core.md |
 | `min` | SQLite.v | aggregates.md |
@@ -327,9 +335,12 @@ Every name of the tables of functions, predicates and aggregates, the files whic
 | `octet_length` | MySQL.v, PostgreSQL.v, SQLite.v | strings.md |
 | `opp` | MySQL.v, OceanBase.v, SQLite.v, Values.v | core.md |
 | `or` | MySQL.v, SQLite.v, Values.v | core.md |
+| `ora_decode` | OceanBase.v | oceanbase.md |
+| `ora_trunc` | OceanBase.v | oceanbase.md |
 | `ord` | MySQL.v | strings.md |
 | `overlaps` | PostgreSQL.v | core.md |
 | `overlay` | PostgreSQL.v | strings.md |
+| `pad` | OceanBase.v | oceanbase.md |
 | `percentile_cont` | Aggregates.v | aggregates.md |
 | `percentile_disc` | Aggregates.v | aggregates.md |
 | `period_add` | MySQL.v | datetime.md |
@@ -384,7 +395,7 @@ Every name of the tables of functions, predicates and aggregates, the files whic
 | `slice` | PostgreSQL.v | core.md |
 | `soundex` | MySQL.v | strings.md |
 | `space` | MySQL.v | strings.md |
-| `split_part` | PostgreSQL.v | strings.md |
+| `split_part` | OceanBase.v, PostgreSQL.v | oceanbase.md |
 | `sqlite_version` | SystemFuns.v | system.md |
 | `sqrt` | ValueKit.v, Values.v | math.md |
 | `statement_timestamp` | PostgreSQL.v | core.md |
@@ -416,9 +427,11 @@ Every name of the tables of functions, predicates and aggregates, the files whic
 | `time` | MySQL.v, SQLite.v | closeout.md |
 | `time_format` | MySQL.v | datetime.md |
 | `time_to_sec` | MySQL.v | datetime.md |
+| `time_to_usec` | OceanBase.v | oceanbase.md |
 | `timediff` | MySQL.v | datetime.md |
 | `timestamp` | MySQL.v | closeout.md |
 | `timestamp_diff` | MySQL.v | closeout.md |
+| `timestampadd` | OceanBase.v | oceanbase.md |
 | `timestampdiff` | MySQL.v | datetime.md |
 | `to_base64` | MySQL.v | strings.md |
 | `to_bin` | PostgreSQL.v | closeout.md |
@@ -430,6 +443,7 @@ Every name of the tables of functions, predicates and aggregates, the files whic
 | `to_jsonb` | Values.v | core.md |
 | `to_number` | OceanBase.v | math.md |
 | `to_oct` | PostgreSQL.v | closeout.md |
+| `to_seconds` | OceanBase.v | oceanbase.md |
 | `to_timestamp` | PostgreSQL.v | datetime.md |
 | `total` | SQLite.v | aggregates.md |
 | `total_changes` | SystemFuns.v | system.md |
@@ -443,21 +457,24 @@ Every name of the tables of functions, predicates and aggregates, the files whic
 | `trim_trailing` | MySQL.v, OceanBase.v, PostgreSQL.v, SQLite.v | core.md |
 | `true` | MySQL.v, Values.v | core.md |
 | `trunc` | OceanBase.v, ValueKit.v, Values.v | datetime.md |
-| `truncate` | MySQL.v | math.md |
+| `truncate` | MySQL.v, OceanBase.v | math.md |
 | `typeof` | SQLite.v | core.md |
 | `ucase` | MySQL.v | closeout.md |
 | `uid` | SystemFuns.v | system.md |
 | `unhex` | MySQL.v, SQLite.v | strings.md |
 | `unicode` | SQLite.v | strings.md |
-| `unix_timestamp` | MySQL.v | datetime.md |
+| `unix_timestamp` | MySQL.v, OceanBase.v | datetime.md |
 | `unixepoch` | SQLite.v | datetime.md |
 | `unknown` | MySQL.v, Values.v | core.md |
 | `unlikely` | SQLite.v | conditional.md |
-| `upper` | MySQL.v, OceanBase.v, SQLite.v, Values.v | core.md |
+| `upper` | MySQL.v, OceanBase.v, PostgreSQL.v, SQLite.v, Values.v | core.md |
+| `url_decode` | OceanBase.v | oceanbase.md |
+| `url_encode` | OceanBase.v | oceanbase.md |
+| `usec_to_time` | OceanBase.v | oceanbase.md |
 | `user` | SystemFuns.v | system.md |
-| `utc_date` | MySQL.v | core.md |
-| `utc_time` | MySQL.v | core.md |
-| `utc_timestamp` | MySQL.v | core.md |
+| `utc_date` | MySQL.v, OceanBase.v | core.md |
+| `utc_time` | MySQL.v, OceanBase.v | core.md |
+| `utc_timestamp` | MySQL.v, OceanBase.v | core.md |
 | `var_pop` | MySQL.v, PostgreSQL.v | aggregates.md |
 | `var_samp` | MySQL.v, PostgreSQL.v | aggregates.md |
 | `variance` | MySQL.v, PostgreSQL.v | aggregates.md |
@@ -468,6 +485,7 @@ Every name of the tables of functions, predicates and aggregates, the files whic
 | `width_bucket` | Values.v | math.md |
 | `xor` | MySQL.v | core.md |
 | `year` | MySQL.v | core.md |
+| `yearweek` | OceanBase.v | oceanbase.md |
 | `\|` | ValueKit.v, Values.v | core.md |
 | `\|\|` | MySQL.v, OceanBase.v, PostgreSQL.v, SQLite.v, Values.v | core.md |
 | `~` | PostgreSQL.v, ValueKit.v, Values.v | core.md |

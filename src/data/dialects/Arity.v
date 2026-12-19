@@ -96,6 +96,15 @@ Definition ora_arities : list arity :=
    range "regexp_count" 2 4; range "regexp_instr" 2 7; range "regexp_substr" 2 6; range "regexp_replace" 2 6;
    atleast "greatest" 1; atleast "least" 1; fixed "user" 0; range "sys_context" 2 3].
 
+(** the functions which OceanBase's MySQL mode adds to those of MySQL ([OceanBase.ob_my_funs]; the number of
+    arguments which the 4.4.2.1 server accepts, [Incorrect parameter count] otherwise) *)
+Definition ob_my_arities : list arity :=
+  [fixed "lnnvl" 1; atleast "ora_decode" 3; range "ora_trunc" 1 2; fixed "pad" 3; range "split_part" 3 4;
+   fixed "int2ip" 1; fixed "ip2int" 1; fixed "url_encode" 1; fixed "url_decode" 1; fixed "get_format" 2;
+   fixed "timestampadd" 3; fixed "to_seconds" 1; range "yearweek" 1 2; fixed "time_to_usec" 1;
+   fixed "usec_to_time" 1; fixed "format_bytes" 1; fixed "format_pico_time" 1; atleast "json_append" 3;
+   fixed "json_member_of" 2].
+
 (** the table of a dialect, by its name ([vs_name]) *)
 Definition arities_of (dialect : string) : list arity :=
   match dialect with
@@ -103,6 +112,7 @@ Definition arities_of (dialect : string) : list arity :=
   | "SQLite" => lite_arities ++ common_arities
   | "OceanBase (Oracle mode)" => ora_arities ++ common_arities
   | "MariaDB" => mariadb_arities ++ mysql_arities ++ common_arities
+  | "OceanBase (MySQL mode)" => ob_my_arities ++ mysql_arities ++ common_arities
   | _ => mysql_arities ++ common_arities
   end.
 

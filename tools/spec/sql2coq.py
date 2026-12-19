@@ -1001,6 +1001,14 @@ class P:
                 self.need_kw('and')
                 hi = self.between_high()
                 l = ('between', neg, l, lo, hi, sym)
+            elif ENGINE == 'mysql' and not neg and self.peek()[0] in ('id', 'kw') and self.peek()[1].lower() == 'member' \
+                    and self.peek(1)[0] in ('id', 'kw') and self.peek(1)[1].lower() == 'of':
+                # v MEMBER OF (a): the function json_member_of (MySQL 8.0.17, OceanBase)
+                self.i += 2
+                self.need_op('(')
+                r = self.expr()
+                self.need_op(')')
+                l = ('call', 'json_member_of', [l, r], False, False)
             elif self.kw('regexp', 'rlike') or (self.peek()[0] in ('id', 'kw') and self.peek()[1].lower() in ('regexp', 'rlike')):
                 self.i += 1
                 r = self.e_bitor()
@@ -1313,6 +1321,17 @@ class P:
                     self.need_op(')')
                     unit = unit.upper() if ENGINE == 'mysql' else unit.lower()
                     return ('call', 'extract', [('str', unit), src], False, False)
+                # TIMESTAMPADD (unit, n, d), TIMESTAMPDIFF (unit, a, b), GET_FORMAT (type, s): the first argument is a
+                # keyword, given as a string
+                if ENGINE == 'mysql' and lname in ('timestampadd', 'timestampdiff', 'get_format') and \
+                        self.peek()[0] in ('id', 'kw') and self.peek(1) == ('op', ','):
+                    unit = self.peek()[1].upper()
+                    self.i += 2
+                    rest = [self.expr()]
+                    while self.eat_op(','):
+                        rest.append(self.expr())
+                    self.need_op(')')
+                    return ('call', lname, [('str', unit)] + rest, False, False)
                 if lname == 'position':
                     a = self.e_bitor()
                     self.need_kw('in')
@@ -1859,7 +1878,11 @@ FUNS = {'date_add', 'date_sub', 'bin', 'oct', 'conv', 'crc32', 'inet_aton', 'ine
         'array_ndims', 'array_dims', 'version', 'database', 'schema', 'user', 'current_user', 'session_user',
         'system_user', 'connection_id', 'last_insert_id', 'row_count', 'found_rows', 'current_database',
         'current_schema', 'current_catalog', 'current_role', 'pg_backend_pid', 'sqlite_version', 'last_insert_rowid',
-        'changes', 'total_changes'}
+        'changes', 'total_changes',
+        # functions of OceanBase's MySQL mode (OceanBase.v, ob_my_funs)
+        'lnnvl', 'ora_decode', 'ora_trunc', 'pad', 'int2ip', 'ip2int', 'url_encode', 'url_decode', 'get_format',
+        'timestampadd', 'to_seconds', 'yearweek', 'time_to_usec', 'usec_to_time', 'format_bytes', 'format_pico_time',
+        'json_append', 'json_member_of', 'utc_timestamp'}
 ALIAS = {'ucase': 'upper', 'lcase': 'lower', 'character_length': 'char_length'}
 
 

@@ -367,7 +367,7 @@ Example has_total : acceptance q_total = [false; false; true; false; false].
 Proof. check. Qed.
 Example has_ifnull : acceptance q_ifnull = [false; true; true; true; false].
 Proof. check. Qed.
-Example has_nvl : acceptance q_nvl = [false; false; false; false; true].
+Example has_nvl : acceptance q_nvl = [false; false; false; true; true].
 Proof. check. Qed.
 Example has_substr : acceptance q_substr = [true; true; true; true; true].
 Proof. check. Qed.

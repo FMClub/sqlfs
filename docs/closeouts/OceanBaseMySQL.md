@@ -7,15 +7,15 @@ grammar or by an operator, excluded with a reason, or not modelled yet.
 | | names |
 |---|---|
 | Registered by the engine | 507 |
-| Modelled (tables of the dialect) | 158 |
+| Modelled (tables of the dialect) | 178 |
 | Modelled by a construct of the grammar | 8 |
 | Modelled under an operator or CAST | 0 |
-| Excluded, with the reason | 276 |
-| Not modelled yet | 65 |
+| Excluded, with the reason | 282 |
+| Not modelled yet | 39 |
 
 ## Modelled
 
-`abs`, `acos`, `addtime`, `any_value`, `ascii`, `asin`, `atan`, `atan2`, `between`, `bit_length`, `case`, `char`, `char_length`, `coalesce`, `concat`, `concat_ws`, `connection_id`, `conv`, `cos`, `cot`, `crc32`, `current_timestamp`, `current_user`, `curtime`, `database`, `date`, `date_add`, `date_format`, `date_sub`, `datediff`, `day`, `dayname`, `dayofmonth`, `dayofweek`, `dayofyear`, `degrees`, `div`, `elt`, `exp`, `export_set`, `extract`, `field`, `format`, `found_rows`, `from_base64`, `from_days`, `from_unixtime`, `greatest`, `hex`, `hour`, `ifnull`, `in`, `inet_aton`, `insert`, `instr`, `is_ipv4`, `json_array`, `json_array_append`, `json_array_insert`, `json_contains`, `json_contains_path`, `json_depth`, `json_extract`, `json_insert`, `json_keys`, `json_length`, `json_merge`, `json_merge_patch`, `json_merge_preserve`, `json_object`, `json_overlaps`, `json_pretty`, `json_quote`, `json_remove`, `json_replace`, `json_search`, `json_set`, `json_type`, `json_unquote`, `json_valid`, `last_day`, `last_insert_id`, `least`, `length`, `like`, `locate`, `log`, `log10`, `log2`, `lower`, `lpad`, `ltrim`, `makedate`, `maketime`, `md5`, `microsecond`, `minute`, `month`, `monthname`, `neg`, `nullif`, `ord`, `period_add`, `period_diff`, `pi`, `position`, `pow`, `quarter`, `quote`, `radians`, `regexp`, `regexp_instr`, `regexp_like`, `regexp_replace`, `regexp_substr`, `repeat`, `replace`, `round`, `row_count`, `rpad`, `rtrim`, `sec_to_time`, `second`, `sha`, `sha2`, `sign`, `sin`, `soundex`, `space`, `sqrt`, `str_to_date`, `substr`, `substring_index`, `subtime`, `sysdate`, `tan`, `time`, `time_format`, `time_to_sec`, `timediff`, `timestamp`, `timestampdiff`, `to_base64`, `to_days`, `trim`, `truncate`, `unhex`, `unix_timestamp`, `upper`, `user`, `utc_date`, `utc_time`, `utc_timestamp`, `version`, `week`, `weekday`, `weekofyear`, `year`
+`abs`, `acos`, `addtime`, `any_value`, `ascii`, `asin`, `atan`, `atan2`, `between`, `bit_length`, `case`, `char`, `char_length`, `coalesce`, `concat`, `concat_ws`, `connection_id`, `conv`, `cos`, `cot`, `crc32`, `current_timestamp`, `current_user`, `curtime`, `database`, `date`, `date_add`, `date_format`, `date_sub`, `datediff`, `day`, `dayname`, `dayofmonth`, `dayofweek`, `dayofyear`, `degrees`, `div`, `elt`, `exp`, `export_set`, `extract`, `field`, `format`, `format_bytes`, `format_pico_time`, `found_rows`, `from_base64`, `from_days`, `from_unixtime`, `get_format`, `greatest`, `hex`, `hour`, `ifnull`, `in`, `inet_aton`, `insert`, `instr`, `int2ip`, `ip2int`, `is_ipv4`, `json_append`, `json_array`, `json_array_append`, `json_array_insert`, `json_contains`, `json_contains_path`, `json_depth`, `json_extract`, `json_insert`, `json_keys`, `json_length`, `json_member_of`, `json_merge`, `json_merge_patch`, `json_merge_preserve`, `json_object`, `json_overlaps`, `json_pretty`, `json_quote`, `json_remove`, `json_replace`, `json_search`, `json_set`, `json_type`, `json_unquote`, `json_valid`, `last_day`, `last_insert_id`, `least`, `length`, `like`, `lnnvl`, `locate`, `log`, `log10`, `log2`, `lower`, `lpad`, `ltrim`, `makedate`, `maketime`, `md5`, `microsecond`, `minute`, `month`, `monthname`, `neg`, `nullif`, `nvl`, `ora_decode`, `ora_trunc`, `ord`, `pad`, `period_add`, `period_diff`, `pi`, `position`, `pow`, `quarter`, `quote`, `radians`, `regexp`, `regexp_instr`, `regexp_like`, `regexp_replace`, `regexp_substr`, `repeat`, `replace`, `round`, `row_count`, `rpad`, `rtrim`, `sec_to_time`, `second`, `sha`, `sha2`, `sign`, `sin`, `soundex`, `space`, `split_part`, `sqrt`, `str_to_date`, `substr`, `substring_index`, `subtime`, `sysdate`, `tan`, `time`, `time_format`, `time_to_sec`, `time_to_usec`, `timediff`, `timestamp`, `timestampadd`, `timestampdiff`, `to_base64`, `to_days`, `to_seconds`, `trim`, `truncate`, `unhex`, `unix_timestamp`, `upper`, `url_decode`, `url_encode`, `usec_to_time`, `user`, `utc_date`, `utc_time`, `utc_timestamp`, `version`, `week`, `weekday`, `weekofyear`, `year`, `yearweek`
 
 ## Modelled by a construct of the grammar
 
@@ -34,17 +34,17 @@ grammar or by an operator, excluded with a reason, or not modelled yet.
 | type not modelled: vectors | `cosine_distance`, `cosine_similarity`, `l1_distance`, `l2_distance`, `l2_similarity`, `l2_squared`, `vec_data`, `vec_ivf_center_id`, `vec_ivf_center_vector`, `vec_ivf_flat_data_vector`, `vec_ivf_meta_id`, `vec_ivf_meta_vector`, `vec_ivf_pq_center_id`, `vec_ivf_pq_center_ids`, `vec_ivf_pq_center_vector`, `vec_ivf_sq8_data_vector`, `vec_key`, `vec_scn`, `vec_type`, `vec_vector`, `vec_vid`, `vector_dims`, `vector_distance`, `vector_norm`, `vector_similarity` |
 | type not modelled: roaring bitmaps (OceanBase) | `rb_and`, `rb_and_cardinality`, `rb_and_null2empty`, `rb_and_null2empty_cardinality`, `rb_andnot`, `rb_andnot_cardinality`, `rb_andnot_null2empty`, `rb_andnot_null2empty_cardinality`, `rb_build`, `rb_build_empty`, `rb_build_varbinary`, `rb_cardinality`, `rb_contains`, `rb_from_string`, `rb_is_empty`, `rb_or`, `rb_or_cardinality`, `rb_or_null2empty`, `rb_or_null2empty_cardinality`, `rb_select`, `rb_to_array`, `rb_to_string`, `rb_to_varbinary`, `rb_xor`, `rb_xor_cardinality` |
 | type not modelled: vectors and full-text indexes | `negative_inner_product`, `spiv_dim`, `spiv_value`, `tokenize`, `word_count`, `word_segment` |
+| not callable in the MySQL mode: the 4.4.2.1 server answers a syntax error (bool) or FUNCTION does not exist (an operator of the Oracle mode or of the executor) | `bool`, `connect_by_root`, `cur_date`, `set_collation`, `set_to_str` |
 | metadata of an expression (its character set, collation and coercibility): the model has values, not types | `charset`, `coercibility`, `collation` |
 | nondeterministic: the result is not a function of the database (TODO 3.10) | `random_bytes`, `uuid`, `uuid_short` |
 | type not modelled: XML | `extractvalue`, `updatexml` |
+| needs the pinyin dictionary of the server (ob_expr_to_pinyin_tab.cpp, some 20,000 characters): the model has no table of the Chinese characters | `to_pinyin` |
 
 ## Not modelled yet
 
 | Reason | Names |
 |---|---|
-| array and map types of OceanBase 4.3: not modelled yet | `array`, `array_append`, `array_avg`, `array_compact`, `array_concat`, `array_contains`, `array_contains_all`, `array_difference`, `array_distinct`, `array_except`, `array_filter`, `array_first`, `array_intersect`, `array_length`, `array_map`, `array_max`, `array_min`, `array_overlaps`, `array_position`, `array_prepend`, `array_range`, `array_remove`, `array_slice`, `array_sort`, `array_sortby`, `array_sum`, `array_to_string`, `array_union`, `cardinality`, `element_at`, `map`, `map_keys`, `map_values` |
-| function of the engine not modelled yet | `bool`, `connect_by_root`, `int2ip`, `ip2int`, `lnnvl`, `nvl`, `ora_decode`, `ora_trunc`, `pad`, `set_collation`, `set_to_str`, `split_part`, `string_to_array`, `to_pinyin`, `url_decode`, `url_encode` |
-| date and time function not modelled yet | `cur_date`, `get_format`, `time_to_usec`, `timestampadd`, `to_char`, `to_seconds`, `usec_to_time`, `yearweek` |
-| JSON function not modelled yet | `json_append`, `json_member_of`, `json_query`, `json_schema_valid`, `json_schema_validation_report`, `json_value` |
-| formatting function of performance values | `format_bytes`, `format_pico_time` |
+| array and map types of OceanBase 4.3: not modelled yet | `array`, `array_append`, `array_avg`, `array_compact`, `array_concat`, `array_contains`, `array_contains_all`, `array_difference`, `array_distinct`, `array_except`, `array_filter`, `array_first`, `array_intersect`, `array_length`, `array_map`, `array_max`, `array_min`, `array_overlaps`, `array_position`, `array_prepend`, `array_range`, `array_remove`, `array_slice`, `array_sort`, `array_sortby`, `array_sum`, `array_to_string`, `array_union`, `cardinality`, `element_at`, `map`, `map_keys`, `map_values`, `string_to_array` |
+| JSON function not modelled yet | `json_query`, `json_schema_valid`, `json_schema_validation_report`, `json_value` |
+| date and time function not modelled yet | `to_char` |
 

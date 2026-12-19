@@ -103,9 +103,8 @@ def main():
             run_extracted(lib, dialect, n, t, Path(d))
             return
         t = t.replace('Eval vm_compute in (diagnose', '(* Eval vm_compute in (diagnose')
-        t = t.rstrip() + ' *)\nRequire Import ResultText.\n' + \
-            'Eval vm_compute in (map (fun c => map (map (result_text %s)) (run_rows %s c %d)) %s).\n' % (
-                dialect, dialect, n, name)
+        t = t.rstrip() + ' *)\n' + \
+            'Eval vm_compute in (map (fun c => map (map show_cell) (run_rows %s c %d)) %s).\n' % (dialect, n, name)
         spec.write_text(t)
         r = subprocess.run(['coqc', '-R', '.', 'SQLFS', str(spec)], cwd=ROOT / 'src', capture_output=True, text=True)
         rows = re.findall(r'\[((?:"[^"]*"(?:;\s*)?)+)\]', r.stdout.replace('\n', ' '))

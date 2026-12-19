@@ -8,7 +8,8 @@
 
 Require Import List String Ascii ZArith NArith QArith Qcanon.
 
-Require Import Collation Bool3 OrderedSet SqlFull Temporal Values Dialects ValueKit MySQL Hash StringFuns Regex RegexFuns Aggregates TemporalFuns SystemFuns.
+Require IEEE Qabs.
+Require Import Json Collation Bool3 OrderedSet SqlFull Temporal Values Dialects ValueKit MySQL Hash StringFuns Regex RegexFuns Aggregates TemporalFuns SystemFuns.
 
 Close Scope Q_scope.
 Close Scope Qc_scope.
@@ -62,7 +63,652 @@ Definition ob_my_supports (f : feature) : bool :=
     MySQL tenant of the 4.4.2.1 server ([tools/spec/oceanbase/4.4.2.1/server.txt]). *)
 Definition ob_my_default_session : my_session := mk_my_session true Coll_General_CI 4 false false 1024%N Eng_MySQL.
 
-Definition OceanBaseMySQL : vsem := mysql_vs ob_my_default_session "OceanBase (MySQL mode)" ob_my_supports.
+
+(** ** The functions of the MySQL mode which MySQL does not have, and where OceanBase differs
+
+    Checked on OceanBase CE 4.4.2.1 (the same server, 2026-12-19: [tools/spec/oceanbase/values.test], recorded in
+    [tools/spec/oceanbase/4.4.2.1/values.result], checked by [src/testing/Test_OceanBase442.v]) and read in the
+    source of the tag [v4.4.2_CE_BP1] ([src/sql/engine/expr/ob_expr_*.cpp], named below). *)
+
+(** The time zone of a new session is [+08:00] ([time_zone] of [ob_system_variable_init.json]; [SELECT
+    @@time_zone] on the server). The temporal values of the model are the wall-clock times of the session; the
+    functions which convert them to or from the instants of the epoch ([UNIX_TIMESTAMP], [FROM_UNIXTIME],
+    [TIME_TO_USEC], [USEC_TO_TIME], the [UTC_] functions) move them by eight hours. *)
+Local Open Scope Z_scope.
+
+Definition ob_tz : Z := 8 * 3600000000.
+
+(** a rational rounded to an integer, ties to even (the conversion of a double to an integer, [rint]) *)
+Definition qc_half_even (q : Qc) : Z :=
+  let n := Qnum q in
+  let d := Zpos (Qden q) in
+  if n <? 0 then - IEEE.round_half_even (- n) d else IEEE.round_half_even n d.
+
+(** an argument which the engine converts to an integer ([set_calc_type (ObIntType)]): a decimal or a string
+    rounded half away from zero ([PAD ('a', 'x', '2.5')] pads to 3), a double half to even ([2.5e0] is 2) *)
+Definition ob_int_arg (v : value) : option Z :=
+  match v, lenient v with
+  | Value_F _, Some (Num_Q q) => Some (qc_half_even q)
+  | _, _ => z_arg v
+  end.
+
+(** [ROUND (x, d)] and [TRUNCATE (x, d)] ([ObExprFuncRound::set_res_scale_prec], [ObExprTruncate]): the
+    number of digits [d] gives the scale of a decimal result only when it is an integer literal; otherwise
+    (a decimal, a double, a string, a boolean) the result keeps the scale of [x] and [d] is converted to an
+    integer as [ob_int_arg] does: [ROUND (1.2345, 2.5)] is [1.2350], [ROUND (1.2345, '2')] is [1.2300],
+    [TRUNCATE (1.2345, 2.5)] is [1.2340]. With an integer, [ROUND] keeps at most the scale of [x]
+    ([ROUND (1.2345, 10)] is [1.2345], [TRUNCATE (1.2345, 10)] is [1.2345000000]). The model has values, not
+    literals: an integer which is not a literal (a column, [1 + 1]) is taken as one; the server keeps the
+    scale of [x] for it. *)
+(** [ROUND] and [TRUNCATE] of a double ([round_double] of [ob_expr_func_round.cpp]): the double [x * 10^n]
+    rounded to an integer, ties to even ([rint]; [ROUND (2.5e0)] is 2), or truncated, then divided by [10^n], each
+    operation in doubles *)
+Definition dbl (q : Q) : Qc := snd (IEEE.round_q IEEE.binary64 q).
+
+Definition ob_round_double (trunc : bool) (x : Qc) (n : Z) : Qc :=
+  let p := dbl (inject_Z (10 ^ Z.abs n)) in
+  let r (q : Qc) : Z := if trunc then Qc_trunc q else qc_half_even q in
+  if 0 <=? n then dbl (Qdiv (inject_Z (r (dbl (Qmult x p)))) p)
+  else dbl (Qmult (inject_Z (r (dbl (Qdiv x p)))) p).
+
+Definition ob_round (trunc : bool) (base : list value -> value) (l : list value) : value :=
+  (* a string is a double *)
+  let dbl_arg (x : value) := match x with
+                             | Value_string (Some _) => match lenient x with Some a => my_double (value_of_num a) | None => x end
+                             | _ => x end in
+  let on_double (x : value) (n : Z) (k : value -> value) :=
+      match x with
+      | Value_F (Some (q, kd)) =>
+        let r := ob_round_double trunc q n in
+        (* the decimal of [n] digits nearest to [r], which [base] rounds or truncates to itself *)
+        let r := if 0 <=? n then Qcdiv (Qc_of_Z (Qc_round (Qcmult r (Qc_of_Z (10 ^ n))))) (Qc_of_Z (10 ^ n)) else r in
+        k (Value_F (Some (r, kd)))
+      | _ => k x end in
+  match l with
+  | x :: nil => on_double (dbl_arg x) 0 (fun x => base (x :: nil))
+  | x :: d :: nil =>
+    let x := dbl_arg x in
+    match d with
+    | Value_Z (Some n) | Value_I (Some (n, _)) =>
+      match x with
+      | Value_D (Some (_, _, s)) => if negb trunc && (Z.of_nat s <? n) then base (x :: Value_Z (Some (Z.of_nat s)) :: nil)
+                                    else base (x :: d :: nil)
+      | _ => on_double x n (fun x => base (x :: d :: nil))
+      end
+    | _ =>
+      if is_null d then base (x :: d :: nil)
+      else match ob_int_arg d, x with
+           | Some n, Value_D (Some (q, f, s)) =>
+             match my_dround trunc q (Z.max (-65) (Z.min 30 n)) with
+             | Value_D (Some (r, _, _)) => VDec r f s
+             | r => r
+             end
+           | Some n, _ => on_double x n (fun x => base (x :: Value_Z (Some n) :: nil))
+           | None, _ => base (x :: d :: nil)
+           end
+    end
+  | _ => base l
+  end.
+
+(** [ORA_DECODE (e, s1, r1, ..., [default])] ([ObExprOracleDecode]): the first [ri] whose [si] equals [e], two
+    NULLs being equal. The comparison is that of the type of [s1]: strings under the collation of the session
+    when [s1] is a string ([ORA_DECODE (1, '1abc', ...)] does not match, [ORA_DECODE ('A', 'a', ...)] does), numbers
+    when it is a number ([ORA_DECODE ('abc', 0, ...)] matches). When [r1] is a number, the result has the
+    largest scale of the decimal results ([ORA_DECODE (1, 1, 2, 3.5)] is [2.0]). *)
+Definition ob_decode (eq3 : value -> value -> bool3) (l : list value) : value :=
+  match l with
+  | e :: s1 :: r1 :: rest =>
+    let as_text (v : value) := match text_of v with Some t => Value_string (Some t) | None => v end in
+    let same (a b : value) : bool :=
+        if is_null a || is_null b then is_null a && is_null b
+        else match s1 with
+             | Value_Z (Some _) | Value_I (Some _) | Value_D (Some _) | Value_F (Some _) | Value_Q (Some _) | Value_bool (Some _) =>
+               match lenient a, lenient b with
+               | Some x, Some y => match num_cmp x y with Eq => true | _ => false end
+               | _, _ => false
+               end
+             | Value_T (Some _) => match eq3 a b with true3 => true | _ => false end
+             | _ => match eq3 (as_text a) (as_text b) with true3 => true | _ => false end
+             end in
+    let results := r1 :: (fix rs (r : list value) := match r with _ :: x :: r' => x :: rs r' | x :: nil => x :: nil | nil => nil end) rest in
+    let scale := fold_left (fun acc v => match v with Value_D (Some (_, _, s)) => Nat.max acc s | _ => acc end) results 0%nat in
+    let unify (v : value) :=
+        match r1, v with
+        | (Value_Z (Some _) | Value_I (Some _) | Value_D (Some _)), (Value_Z (Some _) | Value_I (Some _) | Value_D (Some _)) =>
+          if existsb (fun v => match v with Value_D (Some _) => true | _ => false end) results
+          then match lenient v with Some n => VDec (Qc_of_num n) 65 scale | None => v end
+          else v
+        | _, _ => v
+        end in
+    let fix go (r : list value) : value :=
+        match r with
+        | s :: x :: r' => if same e s then unify x else go r'
+        | x :: nil => unify x
+        | nil => match r1 with Value_Z _ | Value_I _ | Value_D _ => Value_Z None | _ => Value_string None end
+        end in
+    if same e s1 then unify r1 else go rest
+  | _ => Value_Err "Incorrect parameter count in the call to native function 'ora_decode'"
+  end.
+
+(** [ORA_TRUNC (x [, f])] ([ObExprOracleTrunc]): Oracle's [TRUNC]. A datetime is truncated to the unit of the
+    format ([DD] by default; [Q] the quarter, [DAY] the Sunday which starts the week); any other value is a
+    number, truncated to the integer part of [f] digits ([ORA_TRUNC (1.2345, 2.7)] is [1.23]) and printed
+    without trailing zeros; a [DATE] is the number [YYYYMMDD]. *)
+Definition ob_ora_trunc (l : list value) : value :=
+  let num_part (x : value) (n : Z) :=
+      match x with
+      | Value_F (Some _) | Value_string (Some _) =>
+        match lenient x with Some a => my_double (value_of_num (num_trunc a n)) | None => Value_F None end
+      | _ => match lenient x with
+             | Some a => let q := Qc_of_num (num_trunc a n) in VDec q 65 (qc_scale q)
+             | None => Value_D None
+             end
+      end in
+  let date_num (x : value) := match temporal_parts x with
+                              | Some (0%nat, d, _) => let '(y, m, dd) := civil_from_days d in Value_Z (Some (y * 10000 + m * 100 + dd))
+                              | _ => x end in
+  match l with
+  | x :: rest =>
+    if existsb is_null l then match x with Value_T _ => Value_T None | _ => Value_D None end else
+    match temporal_parts x, rest with
+    | Some (2%nat, t, _), _ =>
+      match match rest with nil => Some "DD"%string | f :: nil => text_of f | _ => None end with
+      | Some f =>
+        let days := ts_days t in
+        let '(y, m, _) := civil_from_days days in
+        match Temporal.upper_string f with
+        | "Q"%string => VTs (ts_of (days_from_civil y (3 * ((m - 1) / 3) + 1) 1) 0) 0
+        | "DAY"%string | "DY"%string | "D"%string => VTs (ts_of (days - day_of_week days) 0) 0
+        | _ => match ora_trunc_round false t f with Some r => VTs r 0 | None => Value_Err "Incorrect value" end
+        end
+      | None => Value_T None
+      end
+    | _, nil => num_part (date_num x) 0
+    | _, f :: nil => match lenient f with Some n => num_part (date_num x) (Qc_trunc (Qc_of_num n)) | None => Value_D None end
+    | _, _ => Value_Err "Incorrect parameter count in the call to native function 'ora_trunc'"
+    end
+  | nil => Value_Err "Incorrect parameter count in the call to native function 'ora_trunc'"
+  end.
+
+(** [PAD (s, p, n)] ([ObExprPad]): [s] padded on the right with [p] to [n] characters when it is shorter, [s]
+    otherwise; an empty [p] gives NULL ([RPAD] of OceanBase) *)
+Definition ob_pad (rpad : list value -> value) (l : list value) : value :=
+  match l with
+  | s :: p :: n :: nil =>
+    if existsb is_null l then Value_string None
+    else match text_of s, text_of p, ob_int_arg n with
+         | Some s', Some p', Some k =>
+           if Z.of_nat (List.length (cps s')) <? k
+           then if String.eqb p' EmptyString then Value_string None
+                else rpad (Value_string (Some s') :: Value_Z (Some k) :: Value_string (Some p') :: nil)
+           else Value_string (Some s')
+         | _, _, _ => Value_string None
+         end
+  | _ => Value_Err "Incorrect parameter count in the call to native function 'pad'"
+  end.
+
+(** the byte positions of the occurrences of [d] in [s], from the left, without overlap ([ObCharset::instrb]: the
+    bytes, whatever the collation) *)
+Fixpoint split_positions (fuel : nat) (d s : string) (from : nat) : list nat :=
+  match fuel with
+  | O => nil
+  | S f => match index from d s with
+           | Some i => i :: split_positions f d s (i + String.length d)
+           | None => nil
+           end
+  end.
+
+(** [SPLIT_PART (s, d, start [, end])] ([ObExprSplitPart::calc_split_part]): the parts [start] to [end] of [s] cut
+    at the occurrences of [d], counted from 1, from the end when both are negative; [start] 0 is 1; out of range,
+    the empty string; [end] below [start], or one of them negative, is an error *)
+Definition ob_split_part (l : list value) : value :=
+  let parts (s d : string) (sp ep : Z) (four : bool) : value :=
+      let sp := if Z.eqb sp 0 then 1 else sp in
+      let ep := if four then ep else sp in
+      if String.eqb d EmptyString then
+        Value_string (Some (if (Z.eqb (sp) (1)) || (Z.eqb (sp) (-1)) then s else EmptyString))
+      else if String.eqb s EmptyString then Value_string (Some EmptyString)
+      else
+        (* the search compares the bytes under the collation of the session, [utf8mb4_general_ci]: the ASCII letters
+           without their case ([SPLIT_PART ('aXbxc', 'x', 2)] is ['b']) *)
+        let fold (t : string) := string_map Temporal.upper_ascii t in
+        let pos := split_positions (S (String.length s)) (fold d) (fold s) 0 in
+        let total := Z.of_nat (List.length pos) in
+        (* the array of the splits: [- |d|], the positions, [|s|] *)
+        let marks := (- Z.of_nat (String.length d)) :: map Z.of_nat pos ++ Z.of_nat (String.length s) :: nil in
+        let cnt := total + 2 in
+        if ep <? sp then Value_Err "Incorrect arguments to SPLIT_PART function. The end part must be greater than start part."
+        else
+          let both := (sp <? 0) && (ep <? 0) in
+          let '(sp, ep) := if both then (sp + cnt, ep + cnt) else (sp, ep) in
+          if negb both && ((sp <? 0) || (ep <? 0)) then Value_Err "Incorrect arguments to SPLIT_PART function. The start_part and end_part must both be either positive or negative numbers."
+          else if (total + 1 <? sp) || (sp <? 1) || (ep <? 1) then Value_string (Some EmptyString)
+          else
+            let start := nth (Z.to_nat (sp - 1)) marks 0 + Z.of_nat (String.length d) in
+            let stop := if total + 1 <? ep then Z.of_nat (String.length s) else nth (Z.to_nat ep) marks 0 in
+            if stop <=? start then Value_string (Some EmptyString)
+            else Value_string (Some (substring (Z.to_nat start) (Z.to_nat (stop - start)) s)) in
+  match l with
+  | s :: d :: sp :: rest =>
+    if existsb is_null l then Value_string None
+    else match text_of s, text_of d, ob_int_arg sp, rest with
+         | Some s, Some d, Some a, nil => parts s d a a false
+         | Some s, Some d, Some a, e :: nil => match ob_int_arg e with Some b => parts s d a b true | None => Value_string None end
+         | _, _, _, _ => Value_string None
+         end
+  | _ => Value_Err "Incorrect parameter count in the call to native function 'split_part'"
+  end.
+
+(** [INT2IP (n)] ([ObExprInt2ip]): the dotted text of [n] in [0, 2^32), NULL otherwise; a string gives its integer
+    prefix *)
+Definition ob_int2ip (l : list value) : value :=
+  match l with
+  | v :: nil =>
+    let n := match v with Value_string (Some t) => Some (my_int_prefix t) | _ => ob_int_arg v end in
+    match n with
+    | Some z => if (z <? 0) || (2 ^ 32 <=? z) then Value_string None
+                else Value_string (Some (string_of_Z (z / 2 ^ 24) ++ "." ++ string_of_Z ((z / 2 ^ 16) mod 256) ++ "." ++
+                                         string_of_Z ((z / 256) mod 256) ++ "." ++ string_of_Z (z mod 256)))
+    | None => Value_string None
+    end
+  | _ => Value_Err "Incorrect parameter count in the call to native function 'int2ip'"
+  end.
+
+(** a number of [inet_aton] of glibc ([strtoul] with the base 0): [0x] and hexadecimal digits, [0] and octal
+    digits, or decimal digits; the number and the rest *)
+Definition c_digit (base : Z) (c : ascii) : option Z :=
+  let n := Z.of_nat (nat_of_ascii c) in
+  let d := if (48 <=? n) && (n <=? 57) then n - 48
+           else if (97 <=? n) && (n <=? 102) then n - 87
+           else if (65 <=? n) && (n <=? 70) then n - 55 else 99 in
+  if d <? base then Some d else None.
+
+Fixpoint c_digits (base : Z) (l : list ascii) (acc : Z) : Z * list ascii :=
+  match l with
+  | c :: r => match c_digit base c with Some d => c_digits base r (acc * base + d) | None => (acc, l) end
+  | nil => (acc, nil)
+  end.
+
+Definition c_strtoul (l : list ascii) : Z * list ascii :=
+  match l with
+  | "0"%char :: (("x"%char | "X"%char) :: c :: _) as r =>
+    match c_digit 16 c with Some _ => c_digits 16 (tl r) 0 | None => (0, r) end
+  | "0"%char :: r => c_digits 8 r 0
+  | _ => c_digits 10 l 0
+  end.
+
+Definition c_isdigit (c : ascii) : bool := let n := nat_of_ascii c in Nat.leb 48 n && Nat.leb n 57.
+Definition c_isspace (c : ascii) : bool := existsb (fun k => Nat.eqb (nat_of_ascii c) k) (32 :: 9 :: 10 :: 11 :: 12 :: 13 :: nil)%nat.
+
+(** the four numbers of [a.b.c.d] ([inet_aton] of glibc: each part starts with a digit, the address ends with the
+    text or with a space) *)
+Fixpoint ip_parts (fuel : nat) (l : list ascii) : option (list Z) :=
+  match fuel with
+  | O => None
+  | S f =>
+    match l with
+    | c :: _ => if negb (c_isdigit c) then None else
+                let '(v, r) := c_strtoul l in
+                match r with
+                | "."%char :: r' => match ip_parts f r' with Some vs => Some (v :: vs) | None => None end
+                | nil => Some (v :: nil)
+                | c' :: _ => if c_isspace c' then Some (v :: nil) else None
+                end
+    | nil => None
+    end
+  end.
+
+(** [IP2INT (s)] ([ObExprIp2int::ip2int]): at most 15 characters, three dots, [inet_aton] *)
+Definition ob_ip2int (l : list value) : value :=
+  match l with
+  | v :: nil =>
+    match text_of v with
+    | Some t =>
+      let cs := list_ascii_of_string t in
+      if Nat.ltb 15 (List.length cs) || negb (Nat.eqb (List.length (filter (Ascii.eqb "."%char) cs)) 3) then Value_Z None
+      else match ip_parts 5 cs with
+           | Some (a :: b :: c :: d :: nil) =>
+             if forallb (fun x => x <=? 255) (a :: b :: c :: d :: nil)
+             then Value_Z (Some (((a * 256 + b) * 256 + c) * 256 + d)) else Value_Z None
+           | _ => Value_Z None
+           end
+    | None => Value_Z None
+    end
+  | _ => Value_Err "Incorrect parameter count in the call to native function 'ip2int'"
+  end.
+
+(** [URL_ENCODE (s)], [URL_DECODE (s)] ([ObExprURLCodec]): the bytes of the text, those but [A-Z a-z 0-9 - _ . ~]
+    as [%XX]; the decoding of [%XX] (an incomplete or invalid one is an error), [+] is kept *)
+Definition url_unreserved (c : ascii) : bool :=
+  let n := nat_of_ascii c in
+  (Nat.leb 65 n && Nat.leb n 90) || (Nat.leb 97 n && Nat.leb n 122) || (Nat.leb 48 n && Nat.leb n 57)
+  || existsb (Ascii.eqb c) ("-"%char :: "_"%char :: "."%char :: "~"%char :: nil).
+
+Definition url_encode (s : string) : string :=
+  string_of_list_ascii (flat_map (fun c => if url_unreserved c then c :: nil
+                                           else let b := Z.of_nat (nat_of_ascii c) in
+                                                "%"%char :: hex_digit true (b / 16) :: hex_digit true (b mod 16) :: nil)
+                                 (list_ascii_of_string s)).
+
+Fixpoint url_decode_l (l : list ascii) : option (list ascii) :=
+  match l with
+  | "%"%char :: a :: b :: r =>
+    match c_digit 16 a, c_digit 16 b, url_decode_l r with
+    | Some x, Some y, Some r' => Some (ascii_of_nat (Z.to_nat (x * 16 + y)) :: r')
+    | _, _, _ => None
+    end
+  | "%"%char :: _ => None
+  | c :: r => match url_decode_l r with Some r' => Some (c :: r') | None => None end
+  | nil => Some nil
+  end.
+
+Definition ob_url (decode : bool) (l : list value) : value :=
+  match l with
+  | v :: nil =>
+    match text_of v with
+    | Some t => if decode then match url_decode_l (list_ascii_of_string t) with
+                               | Some r => Value_string (Some (string_of_list_ascii r))
+                               | None => Value_Err ("Incorrect arguments to URL_DECODE, illegal input: " ++ t)
+                               end
+                else Value_string (Some (url_encode t))
+    | None => Value_string None
+    end
+  | _ => Value_Err "Incorrect parameter count"
+  end.
+
+(** [GET_FORMAT ({DATE | TIME | DATETIME | TIMESTAMP}, s)] ([ObExprGetFormat], the table of MySQL): the front end
+    gives the type as a string *)
+Definition ob_get_format (l : list value) : value :=
+  match l with
+  | ty :: s :: nil =>
+    match text_of ty, s with
+    | Some ty, Value_string (Some s) =>
+      let s := Temporal.upper_string s in
+      let r := match Temporal.upper_string ty with
+               | "DATE" => match s with "USA" => Some "%m.%d.%Y" | "JIS" | "ISO" => Some "%Y-%m-%d"
+                                       | "EUR" => Some "%d.%m.%Y" | "INTERNAL" => Some "%Y%m%d" | _ => None end
+               | "TIME" => match s with "USA" => Some "%h:%i:%s %p" | "JIS" | "ISO" => Some "%H:%i:%s"
+                                       | "EUR" => Some "%H.%i.%s" | "INTERNAL" => Some "%H%i%s" | _ => None end
+               | "DATETIME" | "TIMESTAMP" =>
+                 match s with "USA" | "EUR" => Some "%Y-%m-%d %H.%i.%s" | "JIS" | "ISO" => Some "%Y-%m-%d %H:%i:%s"
+                         | "INTERNAL" => Some "%Y%m%d%H%i%s" | _ => None end
+               | _ => None
+               end%string in
+      Value_string r
+    | _, _ => Value_string None
+    end
+  | _ => Value_Err "Incorrect parameter count"
+  end.
+
+(** a temporal argument: the wall-clock time and the digits of its fraction ([ObTimeConverter::datetime_to_str]
+    with the scale of the argument: a string has the digits of its microseconds when there are some) *)
+Definition ob_temporal_arg (v : value) : option (Z * nat) :=
+  match temporal_parts v with
+  | Some (0%nat, d, _) => Some (ts_of d 0, 0%nat)
+  | Some (1%nat, u, f) => Some (ts_of (ts_days statement_time) u, f)
+  | Some (_, t, f) => Some (t, f)
+  | None => match my_ts_of v with
+            | Some (t, _) => Some (t, match v with Value_string _ => if Z.eqb (ts_usec t mod 1000000) 0 then 0%nat else 6%nat | _ => 0%nat end)
+            | None => None
+            end
+  end.
+
+(** [TIMESTAMPADD (unit, n, d)] ([ObExprTimeStampAdd::calc]): a string (the text of a datetime with the digits
+    of the fraction of [d]); [n] is an integer ([ob_int_arg]); a [MONTH] keeps the day in the month (the last
+    day when it is shorter), a [QUARTER] and a [YEAR] keep the number of the day, which runs into the next
+    month ([TIMESTAMPADD (YEAR, 1, '2020-02-29')] is [2021-03-01 00:00:00]); out of the years 1 to 9999, NULL *)
+Definition ob_timestampadd (l : list value) : value :=
+  match l with
+  | u :: n :: d :: nil =>
+    if existsb is_null l then Value_string None else
+    match text_of u, ob_int_arg n, ob_temporal_arg d with
+    | Some u, Some k, Some (t, f) =>
+      let days := ts_days t in
+      let us := ts_usec t in
+      let '(y, m, dd) := civil_from_days days in
+      let months (k : Z) (clamp : bool) :=
+          let mo := y * 12 + (m - 1) + k in
+          let y' := mo / 12 in let m' := mo mod 12 + 1 in
+          Some (ts_of (days_from_civil y' m' (if clamp then Z.min dd (days_in_month y' m') else dd)) us) in
+      let r := match Temporal.upper_string u with
+               | "MICROSECOND" => Some (t + k) | "SECOND" => Some (t + k * 1000000)
+               | "MINUTE" => Some (t + k * 60000000) | "HOUR" => Some (t + k * 3600000000)
+               | "DAY" => Some (t + k * usec_per_day) | "WEEK" => Some (t + k * 7 * usec_per_day)
+               | "MONTH" => months k true | "QUARTER" => months (3 * k) false
+               | "YEAR" => Some (ts_of (days_from_civil (y + k) m dd) us)
+               | _ => None
+               end%string in
+      match r with
+      | Some r => let '(y', _, _) := civil_from_days (ts_days r) in
+                  if (y' <? 1) || (9999 <? y') then Value_string None
+                  else Value_string (Some (timestamp_text r (if Z.eqb (ts_usec r mod 1000000) 0 then f else if Nat.eqb f 0 then 6%nat else f)))
+      | None => Value_string None
+      end
+    | _, _, _ => Value_string None
+    end
+  | _ => Value_Err "Incorrect parameter count"
+  end.
+
+(** [YEARWEEK (d [, mode])] ([calc_week] of MySQL with [WEEK_YEAR]): the year and the week, [year * 100 + week];
+    the bits of the mode: 1 the week starts on Monday, 4 the first week is the one with the first day of the
+    week (otherwise the one with 4 days or more), the bit 4 is inverted when the week starts on Sunday *)
+Definition calc_yearweek (days : Z) (mode : Z) : Z :=
+  let mode := Z.land mode 7 in
+  let mode := if Z.testbit mode 0 then mode else Z.lxor mode 4 in
+  let monday_first := Z.testbit mode 0 in
+  let first_weekday := Z.testbit mode 2 in
+  let '(y, m, d) := civil_from_days days in
+  let year_days (y : Z) := if is_leap y then 366 else 365 in
+  (* the day of the week of the 1st of January: 0 is Monday (Sunday when the week starts on Sunday) *)
+  let wd (n : Z) := if monday_first then (iso_weekday n - 1) else day_of_week n in
+  let first := days_from_civil y 1 1 in
+  let weekday := wd first in
+  let '(year, first, weekday) :=
+      if (Z.eqb (m) (1)) && (d <=? 7 - weekday)
+      then let dy := year_days (y - 1) in (y - 1, first - dy, (weekday + 53 * 7 - dy) mod 7)
+      else (y, first, weekday) in
+  let skip := (first_weekday && negb (Z.eqb (weekday) (0))) || (negb first_weekday && (4 <=? weekday)) in
+  let n := if skip then days - (first + (7 - weekday)) else days - (first - weekday) in
+  let wd' := (weekday + year_days year) mod 7 in
+  if (52 * 7 <=? n) && ((negb first_weekday && (wd' <? 4)) || (first_weekday && (Z.eqb (wd') (0))))
+  then (year + 1) * 100 + 1
+  else year * 100 + (n / 7 + 1).
+
+(** [FORMAT_BYTES (n)], [FORMAT_PICO_TIME (n)] ([ObExprFormatBytes], [ObExprFormatPicoTime]): [n] is a double;
+    below the first unit, [printf ("%4d %s")] of its integer part ([%3d] for picoseconds); otherwise the double
+    quotient by the unit, [printf ("%4.2f %s")], or [printf ("%4.2e %s")] from 100000 *)
+Definition fixed2 (q : Qc) : string :=
+  let neg := Qnum q <? 0 in
+  let a := Qabs.Qabs q in
+  let c := IEEE.round_half_even (Qnum a * 100) (Zpos (Qden a)) in
+  ((if neg && negb (Z.eqb (c) (0)) then "-" else "") ++ string_of_Z (c / 100) ++ "." ++ Temporal.pad 2 (c mod 100))%string.
+
+Definition exp2 (q : Qc) : string :=
+  let neg := Qnum q <? 0 in
+  let a := Qabs.Qabs q in
+  let k := IEEE.log10_q (Qnum a) (Zpos (Qden a)) in
+  let scaled := if 0 <=? k then Qdiv a (inject_Z (10 ^ k)) else Qmult a (inject_Z (10 ^ (- k))) in
+  let c := IEEE.round_half_even (Qnum scaled * 100) (Zpos (Qden scaled)) in
+  let '(c, k) := if 1000 <=? c then (c / 10, k + 1) else (c, k) in
+  ((if neg then "-" else "") ++ string_of_Z (c / 100) ++ "." ++ Temporal.pad 2 (c mod 100) ++ "e" ++
+   (if Z.ltb k 0 then "-" else "+") ++ Temporal.pad 2 (Z.abs k))%string.
+
+Definition left_pad (w : nat) (s : string) : string :=
+  (string_of_list_ascii (List.repeat " "%char (w - String.length s)) ++ s)%string.
+
+Definition qc_abs (q : Qc) : Qc := if Qc_lt_bool q (Qc_of_Z 0) then Qcopp q else q.
+
+Definition ob_format_units (w : nat) (units : list (Z * string)) (last : string) (l : list value) : value :=
+  match l with
+  | v :: nil =>
+    if is_null v then Value_string None else
+    match lenient v with
+    | Some n =>
+      let x := snd (IEEE.round_q IEEE.binary64 (Qc_of_num n)) in
+      let ax := qc_abs x in
+      match find (fun u => Qc_le_bool (Qc_of_Z (fst u)) ax) units with
+      | Some (dv, unit) =>
+        let q := snd (IEEE.round_q IEEE.binary64 (Qdiv x (inject_Z dv))) in
+        let t := if Qc_le_bool (Qc_of_Z 100000) (qc_abs q) then exp2 q else fixed2 q in
+        Value_string (Some (left_pad 4 t ++ " " ++ unit))
+      | None => Value_string (Some (left_pad w (string_of_Z (Qc_trunc x)) ++ " " ++ last))
+      end
+    | None => Value_string None
+    end
+  | _ => Value_Err "Incorrect parameter count"
+  end.
+
+Definition ob_format_bytes : list value -> value :=
+  ob_format_units 4 ((2 ^ 60, "EiB") :: (2 ^ 50, "PiB") :: (2 ^ 40, "TiB") :: (2 ^ 30, "GiB") :: (2 ^ 20, "MiB")
+                     :: (2 ^ 10, "KiB") :: nil)%string "bytes".
+
+Definition ob_format_pico_time : list value -> value :=
+  ob_format_units 3 ((86400 * 10 ^ 12, "d") :: (3600 * 10 ^ 12, "h") :: (60 * 10 ^ 12, "min") :: (10 ^ 12, "s")
+                     :: (10 ^ 9, "ms") :: (10 ^ 6, "us") :: (10 ^ 3, "ns") :: nil)%string "ps".
+
+(** two JSON values are the same element ([MEMBER OF]): numbers by their value, the rest by its normalized
+    text *)
+Definition json_same (a b : json) : bool :=
+  match a, b with
+  | JNum x, JNum y => match json_num_qc x, json_num_qc y with
+                      | Some p, Some q => Qc_eq_bool p q
+                      | _, _ => String.eqb x y end
+  | _, _ => String.eqb (text_compact (normalize a)) (text_compact (normalize b))
+  end.
+
+(** [v MEMBER OF (a)], [JSON_MEMBER_OF (v, a)] ([ObExprJsonMemberOf]): [v] (a string is a JSON string) is an
+    element of the array [a], or is [a] when [a] is not an array *)
+Definition ob_member_of (l : list value) : value :=
+  match l with
+  | v :: a :: nil =>
+    if is_null v || is_null a then Value_Z None else
+    match my_json_doc a with
+    | Some (Some d) =>
+      let x := my_json_of_value v in
+      Value_Z (Some (if match d with JArr es => existsb (json_same x) es | _ => json_same x d end then 1 else 0))
+    | Some None => Value_Z None
+    | None => Value_Err "Invalid JSON text in argument 2 to function member of"
+    end
+  | _ => Value_Err "Incorrect parameter count"
+  end.
+
+(** the functions which the MySQL mode adds to those of MySQL, or where it differs; [base] is the table of the
+    record of MySQL ([mysql_vs]) *)
+Definition ob_my_funs (eq3 : value -> value -> bool3) (base : string -> option (list value -> value))
+  : list (string * (list value -> value)) :=
+  let b (n : string) : list value -> value := match base n with Some f => f | None => fun _ => Value_Err "unknown function" end in
+  let shift_unix (v : value) : value :=
+      match v with
+      | Value_Z (Some z) => Value_Z (Some (z - ob_tz / 1000000))
+      | Value_D (Some (q, f, s)) => VDec (Qcminus q (Qc_of_Z (ob_tz / 1000000))) f s
+      | _ => v
+      end in
+  let plus_unix (v : value) : value :=
+      match v with
+      | Value_Z (Some z) => Value_Z (Some (z + ob_tz / 1000000))
+      | Value_I (Some (z, _)) => Value_Z (Some (z + ob_tz / 1000000))
+      | Value_D (Some (q, f, s)) => VDec (Qcplus q (Qc_of_Z (ob_tz / 1000000))) f s
+      | _ => match lenient v with Some n => value_of_num (num_plus n (Num_Z (ob_tz / 1000000))) | None => v end
+      end in
+     ("round", ob_round false (b "round"))
+  :: ("truncate", ob_round true (b "truncate"))
+  :: ("nvl", b "ifnull")
+  :: ("lnnvl", fun l => match l with
+                        | v :: nil => Value_Z (Some (match my_truth v with true3 => 0 | _ => 1 end))
+                        | _ => Value_Err "Incorrect parameter count in the call to native function 'lnnvl'" end)
+  :: ("ora_decode", ob_decode eq3)
+  :: ("ora_trunc", ob_ora_trunc)
+  :: ("pad", ob_pad (b "rpad"))
+  :: ("split_part", ob_split_part)
+  :: ("int2ip", ob_int2ip) :: ("ip2int", ob_ip2int)
+  :: ("url_encode", ob_url false) :: ("url_decode", ob_url true)
+  :: ("get_format", ob_get_format)
+  :: ("timestampadd", ob_timestampadd)
+  :: ("to_seconds", fun l => match l with
+                             | v :: nil => match my_ts_of v with
+                                           | Some (t, _) => Value_Z (Some ((ts_days t + 719528) * 86400 + ts_usec t / 1000000))
+                                           | None => Value_Z None end
+                             | _ => Value_Err "Incorrect parameter count" end)
+  :: ("yearweek", fun l => match l with
+                           | v :: rest =>
+                             match my_ts_of v, match rest with nil => Some (Some 0) | m :: nil => Some (if is_null m then Some 0 else z_arg m) | _ => None end with
+                             | Some (t, _), Some (Some m) => Value_Z (Some (calc_yearweek (ts_days t) m))
+                             | _, Some _ => Value_Z None
+                             | _, None => Value_Err "Incorrect parameter count" end
+                           | nil => Value_Err "Incorrect parameter count" end)
+  (* [TIME_TO_USEC (d)]: the microseconds of the instant from the epoch; a string which is not a datetime is the
+     zero datetime, [-9223372022400000000]; a number is an error ([ObExprTimeToUsec]) *)
+  :: ("time_to_usec", fun l => match l with
+                               | v :: nil =>
+                                 if is_null v then Value_Z None else
+                                 match v with
+                                 | Value_string (Some _) => match my_ts_of v with
+                                                            | Some (t, _) => Value_Z (Some (t - ob_tz))
+                                                            | None => Value_Z (Some (-9223372022400000000)) end
+                                 | Value_T (Some _) => match ob_temporal_arg v with Some (t, _) => Value_Z (Some (t - ob_tz)) | None => Value_Z None end
+                                 | _ => Value_Err "Invalid argument for time_to_usec()"
+                                 end
+                               | _ => Value_Err "Incorrect parameter count" end)
+  (* [USEC_TO_TIME (n)]: the instant [n] microseconds from the epoch, a [TIMESTAMP(6)] *)
+  :: ("usec_to_time", fun l => match l with
+                               | v :: nil => match ob_int_arg v with
+                                             | Some n => let t := n + ob_tz in
+                                                         let '(y, _, _) := civil_from_days (ts_days t) in
+                                                         if 9999 <? y then Value_Err "Datetime overflow" else VTs t 6
+                                             | None => Value_T None end
+                               | _ => Value_Err "Incorrect parameter count" end)
+  :: ("format_bytes", ob_format_bytes) :: ("format_pico_time", ob_format_pico_time)
+  :: ("json_append", b "json_array_append")
+  :: ("json_member_of", ob_member_of)
+  (* the session is at [+08:00] *)
+  (* [UNIX_TIMESTAMP (d)]: a decimal when [d] has a fraction of a second, with the digits of its fraction (those
+     written in a string) *)
+  :: ("unix_timestamp", fun l => match l with
+                                 | nil => Value_Z (Some ((statement_time - ob_tz) / 1000000))
+                                 | v :: nil =>
+                                   let digits := match v with
+                                                 | Value_string (Some t) =>
+                                                   match index 0 "." t with
+                                                   | Some i => Nat.min 6 (List.length (filter c_isdigit (list_ascii_of_string (substring (S i) (String.length t) t))))
+                                                   | None => 0%nat end
+                                                 | _ => match temporal_parts v with Some (_, _, f) => f | None => 0%nat end
+                                                 end in
+                                   match ob_temporal_arg v with
+                                   | Some (t, _) =>
+                                     if Nat.eqb digits 0 then Value_Z (Some ((t - ob_tz) / 1000000))
+                                     else VDec (Qcdiv (Qc_of_Z (t - ob_tz)) (Qc_of_Z 1000000)) 65 digits
+                                   | None => shift_unix (b "unix_timestamp" l)
+                                   end
+                                 | _ => shift_unix (b "unix_timestamp" l) end)
+  :: ("from_unixtime", fun l => match l with
+                                | v :: rest => match lenient v with
+                                               | Some n => if Qc_lt_bool (Qc_of_num n) (Qc_of_Z 0) then Value_T None
+                                                           else b "from_unixtime" (plus_unix v :: rest)
+                                               | None => b "from_unixtime" l end
+                                | nil => b "from_unixtime" l end)
+  :: ("utc_timestamp", fun l => match l with nil => VTs (statement_time - ob_tz) 0 | _ => b "utc_timestamp" l end)
+  :: ("utc_date", fun l => match l with nil => VDate (ts_days (statement_time - ob_tz)) | _ => b "utc_date" l end)
+  :: ("utc_time", fun l => match l with nil => VTime (ts_usec (statement_time - ob_tz)) 0 | _ => b "utc_time" l end)
+  :: nil.
+
+(** the record of the MySQL mode: that of MySQL with the session of OceanBase ([ob_my_default_session]), whose
+    table of functions is completed and corrected by [ob_my_funs]; every other field is that of [d] *)
+Definition ob_my_vs (d : vsem) : vsem :=
+  let funs := ob_my_funs (vs_eq3 d) (vs_symb d) in
+  {| vs_name := vs_name d; vs_pred := vs_pred d;
+     vs_symb := fun s => match string_assoc _ s funs with Some f => Some f | None => vs_symb d s end;
+     vs_agg := vs_agg d;
+     vs_is_null := vs_is_null d; vs_truth := vs_truth d; vs_of_truth := vs_of_truth d; vs_eq3 := vs_eq3 d;
+     vs_order := vs_order d; vs_canon := vs_canon d; vs_nulls_smallest := vs_nulls_smallest d;
+     vs_supports := vs_supports d;
+     vs_scalar_first := vs_scalar_first d; vs_pred_error := vs_pred_error d; vs_const := vs_const d;
+     vs_truth_error := vs_truth_error d; vs_cmp_coerce := vs_cmp_coerce d; vs_unify := vs_unify d;
+     vs_window_arg := vs_window_arg d; vs_window_result := vs_window_result d;
+     vs_tmp_store := vs_tmp_store d; vs_merge_subquery_items := vs_merge_subquery_items d;
+     vs_tmp_dedup := vs_tmp_dedup d;
+     vs_table_fun := vs_table_fun d; vs_of_rat := vs_of_rat d; vs_client := vs_client d |}.
+
+Definition OceanBaseMySQL : vsem := ob_my_vs (mysql_vs ob_my_default_session "OceanBase (MySQL mode)" ob_my_supports).
 
 (** * Oracle mode
 
