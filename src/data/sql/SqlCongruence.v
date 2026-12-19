@@ -55,6 +55,7 @@ Definition agree (u : use T) : Prop :=
   | U_Pred _ p => forall l, pi p l = interp_pred O1 p l
   | U_Agg _ a => forall l, ai a l = interp_agg O1 a l
   | U_Table_Fun _ name => tf name = table_fun O1 name
+  | U_Lambda _ f _ => forall l, fi f l = interp_fun O1 f l
   end.
 
 Definition ok (l : list (use T)) := forall u, In u l -> agree u.
@@ -516,6 +517,21 @@ open_case.
 prep; unf; same_helpers; reflexivity.
 Qed.
 
+Lemma c_lambda : forall f xs b l, Pe_ b -> LE T relname Pe_ l -> Pe_ (E_Lambda f xs b l).
+Proof.
+open_case.
+prep.
+assert (M : forall ce env, map (ev2 ce env) l = map (ev1 ce env) l)
+  by (intros; apply map_ext_in; intros; apply IHl; assumption).
+unf; same_helpers; rewrite M.
+destruct (is_hidden env (E_Lambda f xs b l)); [reflexivity | ].
+destruct (first_error O1 _); [reflexivity | ].
+match goal with Ht : tf lambda_rows = table_fun O1 lambda_rows |- _ => rewrite Ht end.
+match goal with Ha : forall l, fi f l = interp_fun O1 f l |- _ => rewrite Ha end.
+do 3 f_equal; apply map_ext; intro r.
+match goal with IH : forall ce env, ev2 ce env b = ev1 ce env b |- _ => apply IH end.
+Qed.
+
 Lemma c_conj : forall a c1 c2, Pc_ c1 -> Pc_ c2 -> Pc_ (C_Conj a c1 c2).
 Proof.
 open_case.
@@ -702,7 +718,7 @@ Qed.
 
 Lemma cong_all : forall q, ok (squery_uses q) -> forall ce env, eq2 ce env q = eq1 ce env q.
 Proof.
-exact (ind_q T relname Pe_ Pc_ Pq_ Ps_ Pf_ c_const c_col c_fun c_agg c_aggx c_case c_cond c_sub c_grouping
+exact (ind_q T relname Pe_ Pc_ Pq_ Ps_ Pf_ c_const c_col c_fun c_agg c_aggx c_case c_cond c_sub c_grouping c_lambda
          c_conj c_not c_true c_pred c_expr c_quant c_in c_exists c_table c_set c_select c_order c_fetch c_window
          c_with c_withrec c_spec c_fquery c_fjoin c_ffun).
 Qed.

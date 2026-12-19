@@ -98,7 +98,7 @@ Each group owns its file, its script, its `.known` and its test, so the groups d
 | 1. Constructors, conversions and access (done: 89 queries, no difference) | `ObCollBuild.v` (`ob_coll_build_funs`) | `collections-build.test` | `array`, `element_at`, `cardinality`, `array_length`, `array_to_string`, `string_to_array`, `array_range`, `array_append`, `array_prepend`, `array_concat`, `array_slice` (and `reverse` of an array, `CAST(x AS FLOAT)`) |
 | 2. Search, set, aggregate and arithmetic of arrays (modelled) | `ObCollSet.v` (`ob_coll_set_funs`, `ob_coll_set_agg`, `ob_coll_set_table_fun`) | `collections-set.test` | `array_contains`, `array_contains_all`, `array_overlaps`, `array_position`, `array_distinct`, `array_remove`, `array_compact`, `array_sort`, `array_union`, `array_intersect`, `array_except`, `array_sum`, `array_avg`, `array_min`, `array_max`, `array_difference` |
 | 3. Maps | `ObCollMap.v` (`ob_coll_map_funs`) | `collections-map.test` | `map`, `map_keys`, `map_values` |
-| 4. Lambdas | `ObCollLambda.v` (`ob_coll_lambda_funs`) | `collections-lambda.test` | `array_map`, `array_filter`, `array_sortby`, `array_first` |
+| 4. Lambdas (done: 67 queries, 4 known differences) | `ObCollLambda.v` (`ob_coll_lambda_funs`) | `collections-lambda.test` | `array_map`, `array_filter`, `array_sortby`, `array_first` |
 | 5. Vectors | `ObVector.v` (`ob_vector_funs`) | `collections-vector.test` | `cosine_distance`, `cosine_similarity`, `inner_product`, `inner_product_similarity`, `negative_inner_product`, `l1_distance`, `l2_distance`, `l2_similarity`, `l2_squared`, `vector_dims`, `vector_norm`, `vector_distance`, `vector_similarity` |
 
 `OceanBase.v` puts the five tables before its own functions (`ob_coll_funs`); `base` is the table of the dialect,
@@ -129,7 +129,17 @@ What each group also owns, besides its names:
    collections which are errors on the server: `ORDER BY`, `GROUP BY`, `MAX` of a collection ("Invalid data
    type for the operation", "Invalid argument"; the model groups and orders them structurally today), the type of a
    column of `UNION` of arrays (`array(1) UNION array('x')` is `ARRAY(VARCHAR(262144))`).
-4. The lambda syntax `(x) -> e`, `(x, y) -> e` in the AST of `SqlFull.v` and in `sql2coq.py`, and its evaluation.
+4. The lambda syntax `(x) -> e`, `(x, y) -> e` in the AST of `SqlFull.v` and in `sql2coq.py`, and its evaluation. Done: the
+   expression `E_Lambda f xs body args` of `SqlFull.v` evaluates `args`, reads the tuples of the i-th elements
+   from the table function `lambda_rows` (`"->"`) of the dialect, evaluates `body` once for each tuple in an
+   environment whose first slice holds the parameters, and calls `f` with the number of arrays, the arrays and the
+   values of the body. Its use `U_Lambda f n` asks the dialect for `f` with `n + 1` arguments; a lambda with equal
+   parameters, a number of parameters other than the number of arrays, or a subquery or an aggregate in its body
+   uses `F_Lambda_Invalid`, which no engine supports. The congruence, scope and renaming theorems cover it.
+   `sql2coq.py` parses `x -> e` and `(x, y) -> e` as the first argument of the four functions (OceanBase only),
+   and `sqlprint.py` prints them back. Not modelled (`collections-lambda.known`): the static type of a lambda whose
+   body is the literal `NULL` (`array_filter` and `array_first` are NULL on the server), and the `VARCHAR(262144)`
+   type of a string parameter (`CONCAT` of one with a column is "Column length too big" on the server).
 5. `VECTOR(n)` (elements `FLOAT`, binary32), the conversion of `'[1,2]'` to a vector, the arithmetic of vectors, and
    the distances (doubles: `l2_distance('[1,2]','[3,4]')` is `2.8284271247461903`).
 

@@ -178,6 +178,11 @@ Example ob442_range_keys : vs_supports OceanBaseMySQL F_Range_Keys = true.
 Proof. check. Qed.
 Example ob442_v_range_keys : vs_supports OceanBase4_4_2 F_Range_Keys = true.
 Proof. check. Qed.
+(* lambda_dup_params, lambda_param_count, lambda_subquery, lambda_aggregate: an error *)
+Example ob442_lambda_invalid : vs_supports OceanBaseMySQL F_Lambda_Invalid = false.
+Proof. check. Qed.
+Example ob442_v_lambda_invalid : vs_supports OceanBase4_4_2 F_Lambda_Invalid = false.
+Proof. check. Qed.
 
 (** * The values (values.result) *)
 

@@ -41,7 +41,7 @@ Definition tidb_supports (f : feature) : bool :=
   | F_Frame_Groups | F_Filter_Agg | F_Nulls_Order | F_Grouping_Sets | F_Cube
   | F_Fetch_Ties | F_Fetch_Percent
   | F_Intersect_All | F_Except_All | F_Full_Join
-  | F_Frame_Exclusion | F_Null_Treatment | F_From_Last | F_Rec_Aggregate | F_Group_Aggregate | F_Frame_Bounds | F_Ntile_Zero | F_Range_Offset_Keys => false
+  | F_Frame_Exclusion | F_Null_Treatment | F_From_Last | F_Rec_Aggregate | F_Group_Aggregate | F_Frame_Bounds | F_Ntile_Zero | F_Lambda_Invalid | F_Range_Offset_Keys => false
   | _ => true
   end.
 

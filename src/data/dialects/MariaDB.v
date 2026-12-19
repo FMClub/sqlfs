@@ -58,7 +58,7 @@ Definition maria_supports (f : feature) : bool :=
   match f with
   | F_Full_Join | F_Lateral | F_Frame_Groups | F_Nulls_Order | F_Filter_Agg
   | F_Grouping_Sets | F_Cube | F_Fetch_Percent
-  | F_Frame_Exclusion | F_Null_Treatment | F_From_Last | F_Rec_Aggregate | F_Group_Aggregate | F_Frame_Bounds | F_Ntile_Zero | F_Range_Offset_Keys => false
+  | F_Frame_Exclusion | F_Null_Treatment | F_From_Last | F_Rec_Aggregate | F_Group_Aggregate | F_Frame_Bounds | F_Ntile_Zero | F_Lambda_Invalid | F_Range_Offset_Keys => false
   (* [ER_NO_ORDER_LIST_IN_WINDOW_SPEC] ([c_no_order_list]) *)
   | F_No_Order_List => false
   | _ => true

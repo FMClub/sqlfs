@@ -81,6 +81,30 @@ A `FLOAT` is written with 6 significant digits at the top level and in an array 
 (`ob_coll_of_text` of `ObCollections.v`): `'[1,2]' = array(1,2)` is 1, and a string inserted into an array column
 (`INT[]`, `ARRAY(INT)`, `ARRAY<INT>`, `VARCHAR(10)[]`) is converted so.
 
+## Collections: array functions with a lambda argument
+
+The functions of group 4 of `docs/COLLECTIONS.md`, in the table `ob_coll_lambda_funs` of
+`src/data/dialects/ObCollLambda.v`. A lambda `x -> e` or `(x1, ..., xn) -> e` is the expression `E_Lambda` of
+`SqlFull.v`: the arguments are evaluated, the tuples of the i-th elements of the arrays are read from the table
+function `lambda_rows` of the dialect (`ob_lambda_rows`), the body is evaluated once for each tuple with the
+parameters in front of the environment (a parameter hides a column of the same name; a nested lambda does not see
+the parameters of the outer one), and the function receives the number of the arrays, the arrays and the values of
+the body. A lambda with two equal parameters, with a number of parameters which is not the number of the arrays, or
+with a subquery or an aggregate in its body is the feature `F_Lambda_Invalid`, which no engine supports. The queries
+are in `tools/spec/oceanbase/collections-lambda.test`, the answers of the server (OceanBase CE 4.4.2.1, 2026-12-19)
+in `tools/spec/oceanbase/4.4.2.1/collections-lambda.result`, and `src/testing/Test_OB442_collections_lambda.v` checks
+that the model gives every one of them but the four of `collections-lambda.known` (the static type of a lambda whose
+body is `NULL`, and the length of the `VARCHAR` of a string parameter). For all four functions an argument which is
+not an array is "Invalid data type for the operation" (even when another one is NULL); then a NULL array makes the
+result NULL, and two arrays of different lengths are an error.
+
+| Function | Semantics | Source |
+|---|---|---|
+| `array_map` | `array_map((x1, ..., xn) -> e, a1, ..., an)`: the array of the values of `e` on the i-th elements; its element type is that of the values (a decimal becomes a `BIGINT` at scale 0, a `DOUBLE` otherwise; all NULL is `TINYINT UNSIGNED`, the default type; a date is an error) | `ob_expr_array_map.cpp`, `ob_expr_array_map_common.cpp`; page `array-manipulation-functions` |
+| `array_filter` | `array_filter((x1, ..., xn) -> e, a1, ..., an)`: the elements of `a1` where `e` is a nonzero integer; `e` must be an integer (a string or a decimal is an error) | `ob_expr_array_filter.cpp` |
+| `array_sortby` | `array_sortby((x1, ..., xn) -> e, a1, ..., an)`: the elements of `a1` sorted by the values of `e`, ascending, NULL keys last (numbers by value, strings byte by byte), equal keys in their order; an array key or a date is an error | `ob_expr_array_sortby.cpp` |
+| `array_first` | `array_first((x1, ..., xn) -> e, a1, ..., an)`: the first element of `a1` where `e` is a nonzero integer, NULL when none; a NULL value of `e` before the match is an error | `ob_expr_array_first.cpp` |
+
 ## Collections, group 2: search, set, aggregate and arithmetic of arrays (`ObCollSet.v`)
 
 Checked on the same server by `tools/spec/oceanbase/collections-set.test` (answers in

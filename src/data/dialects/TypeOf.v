@@ -157,6 +157,11 @@ Fixpoint typeof_e (ce : list (rel * cols)) (sc : list cols) (e : sexpr) {struct 
   | E_Cond c => if typeof_c ce sc c then Some (sq_ty bool_type) else None
   | E_Sub q => match typeof_q ce sc q with Some ((_, t) :: nil) => Some t | Some _ => Some ST_Unknown | None => None end
   | E_Grouping _ => Some ST_Int
+  (* a lambda: its arguments are well typed; the type of its value is not computed *)
+  | E_Lambda _ _ _ l =>
+    if (fix go (l : list sexpr) : bool :=
+          match l with nil => true | x :: r => match typeof_e ce sc x with Some _ => go r | None => false end end) l
+    then Some ST_Unknown else None
   end
 
 (** a condition is well typed *)

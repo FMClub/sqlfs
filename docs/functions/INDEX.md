@@ -49,8 +49,11 @@ Every name of the tables of functions, predicates and aggregates, the files whic
 | `array_cat` | PostgreSQL.v | json_arrays.md |
 | `array_concat` | ObCollBuild.v | oceanbase.md |
 | `array_dims` | PostgreSQL.v | json_arrays.md |
+| `array_filter` | ObCollLambda.v | oceanbase.md |
+| `array_first` | ObCollLambda.v | oceanbase.md |
 | `array_length` | ObCollBuild.v, PostgreSQL.v | json_arrays.md |
 | `array_lower` | PostgreSQL.v | json_arrays.md |
+| `array_map` | ObCollLambda.v | oceanbase.md |
 | `array_ndims` | PostgreSQL.v | json_arrays.md |
 | `array_position` | PostgreSQL.v | json_arrays.md |
 | `array_positions` | PostgreSQL.v | json_arrays.md |
@@ -60,6 +63,7 @@ Every name of the tables of functions, predicates and aggregates, the files whic
 | `array_replace` | PostgreSQL.v | json_arrays.md |
 | `array_reverse` | PostgreSQL.v | closeout.md |
 | `array_slice` | ObCollBuild.v | oceanbase.md |
+| `array_sortby` | ObCollLambda.v | oceanbase.md |
 | `array_to_string` | ObCollBuild.v, PostgreSQL.v | json_arrays.md |
 | `array_upper` | PostgreSQL.v | json_arrays.md |
 | `ascii` | MySQL.v, OceanBase.v, PostgreSQL.v | oceanbase.md |
