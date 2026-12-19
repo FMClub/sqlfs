@@ -254,7 +254,7 @@ The syntax is one mutual inductive family:
 
 | Type | Constructors (meaning) |
 |---|---|
-| `sexpr` (expressions) | `E_Const`, `E_Col`, `E_Fun` (a function symbol applied to arguments), `E_Agg` (`agg([DISTINCT] e) FILTER (WHERE c)`), `E_AggX` (an aggregate with a separator and an `ORDER BY`: `string_agg`, `group_concat`, `listagg`), `E_Case`, `E_Cond` (a condition as a value), `E_Sub` (scalar subquery), `E_Grouping` |
+| `sexpr` (expressions) | `E_Const`, `E_Col`, `E_Fun` (a function symbol applied to arguments), `E_Agg` (`agg([DISTINCT] e) FILTER (WHERE c)`), `E_AggX` (an aggregate with a separator and an `ORDER BY`: `string_agg`, `group_concat`, `listagg`), `E_Case`, `E_Cond` (a condition as a value), `E_Sub` (scalar subquery), `E_Grouping`, `E_Lambda` (a function with a lambda argument: `array_map(x -> e, a)`) |
 | `scond` (conditions) | `C_Conj` (`AND`/`OR`), `C_Not`, `C_True`, `C_Pred` (a predicate: `=`, `<`, `IS NULL`, `LIKE`, ...), `C_Expr` (a value as a condition), `C_Quant` (`op ANY/ALL (q)`), `C_In` (`(e1, ..., en) IN (q)`), `C_Exists` |
 | `squery` (queries) | `SQ_Table`, `SQ_Set` (`UNION`/`INTERSECT`/`EXCEPT` with `ALL` or `DISTINCT`), `SQ_Select`, `SQ_Order` (`ORDER BY ... OFFSET ... LIMIT`), `SQ_Fetch` (`FETCH FIRST ... ROWS ONLY / WITH TIES`, `PERCENT`), `SQ_Window`, `SQ_With`, `SQ_WithRec` |
 | `sspec`, `sselect`, `sitem` | a `SELECT` block `Select sq s lf w g h` (quantifier, select list or `*`, `FROM` items, `WHERE`, grouping, `HAVING`); `S_As e a` names an item |

@@ -1174,6 +1174,36 @@ class P:
               'time without time zone': 'time', 'time with time zone': 'timetz'}.get(ty, ty)
         return ty, args
 
+    def lambda_arg(self):
+        """the lambda which is the first argument of an array function of OceanBase: [x -> e] or [(x1, ..., xn) -> e]
+        (ObCollLambda.v); None (nothing read) when the argument is not a lambda"""
+        t = self.t
+        i = self.i
+
+        def name(k):
+            return k < len(t) and t[k][0] in ('id', 'kw')
+
+        def arrow(k):
+            return t[k:k + 2] == [('op', '-'), ('op', '>')]
+        params = None
+        if name(i) and arrow(i + 1):
+            params, j = [t[i][1]], i + 3
+        elif t[i:i + 1] == [('op', '(')]:
+            k, ps = i + 1, []
+            while name(k):
+                ps.append(t[k][1])
+                k += 1
+                if t[k:k + 1] == [('op', ',')]:
+                    k += 1
+                    continue
+                break
+            if ps and t[k:k + 1] == [('op', ')')] and arrow(k + 1):
+                params, j = ps, k + 3
+        if params is None:
+            return None
+        self.i = j
+        return ('lambda', params, self.expr())
+
     def e_primary(self):
         t = self.peek()
         if t[0] == 'num':
@@ -1457,7 +1487,12 @@ class P:
                 if not distinct:
                     self.eat_kw('all')
                 args = []
-                if not self.op(')'):
+                lam = self.lambda_arg() if lname in LAMBDA_FUNS and DIALECT == 'OceanBaseMySQL' and not distinct else None
+                if lam is not None:
+                    args.append(lam)
+                    while self.eat_op(','):
+                        args.append(self.expr())
+                elif not self.op(')'):
                     args.append(self.expr())
                     while self.eat_op(','):
                         args.append(self.expr())
@@ -1967,6 +2002,8 @@ FUNS = {'date_add', 'date_sub', 'bin', 'oct', 'conv', 'crc32', 'inet_aton', 'ine
         # the collections of OceanBase (ObCollections.v and the tables of its groups, docs/COLLECTIONS.md)
         'array', 'element_at', 'cardinality', 'array_length', 'array_to_string', 'string_to_array', 'array_range',
         'array_append', 'array_prepend', 'array_concat', 'array_slice'}
+# the array functions of OceanBase whose first argument is a lambda (ObCollLambda.v)
+LAMBDA_FUNS = {'array_map', 'array_filter', 'array_sortby', 'array_first'}
 ALIAS = {'ucase': 'upper', 'lcase': 'lower', 'character_length': 'char_length'}
 
 
@@ -2098,6 +2135,27 @@ class Tr:
                 return '(agg_x "hyp_%s_%s" %s (Some %s) [o_by %s %s])' % (name, 'desc' if desc else 'asc', self.ex(oe),
                                                                          self.ex(args[0]), self.ex(oe), d)
             raise Skip('within group ' + name)
+        if k == 'call' and e[2] and e[2][0][0] == 'lambda':
+            # f ((x1, ..., xn) -> b, a1, ..., an) (E_Lambda): the parameters are columns of a scope of their own,
+            # which hides the columns of the same name; the body of a lambda does not see the parameters of the
+            # lambdas around it ("Unknown column")
+            _, params, body = e[2][0]
+            base = self.ctx.lambda_base if getattr(self.ctx, 'lambda_base', None) is not None else self.ctx
+            lctx = Ctx(base.tables, base)
+            lctx.lambda_base = base
+            # a repeated parameter is one column here, and the model rejects the lambda (F_Lambda_Invalid)
+            uniq = [p_ for i_, p_ in enumerate(params) if p_.lower() not in [q_.lower() for q_ in params[:i_]]]
+            lctx.scope = [('->', Table('->', [(p_, 'S') for p_ in uniq]))]
+            save = self.ctx
+            self.ctx = lctx
+            try:
+                b = self.ex(body)
+            finally:
+                self.ctx = save
+            ps = '; '.join(attr('S', '->.' + p_) for p_ in params)
+            return '(lam "%s" [%s] %s [%s])' % (e[1], ps, b, '; '.join(self.ex(a) for a in e[2][1:]))
+        if k == 'lambda':
+            raise Skip('lambda in this position')
         if k == 'call' and e[1] == 'grouping' and e[2]:
             # GROUPING (a, b, ...): the bits of the arguments which are not grouped, the first one highest
             gs = ['(grouping %s)' % self.ex(a) for a in e[2]]
@@ -2842,7 +2900,7 @@ class QTr:
                     if ENGINE in ('mysql', 'sqlite'):
                         return exprs[names[e[2].lower()]][0]
                     raise
-            if e[0] in ('subq', 'exists', 'insub', 'quant'):
+            if e[0] in ('subq', 'exists', 'insub', 'quant', 'lambda'):
                 return e
             return tuple([e[0]] + [subst_deep(x, alias_first) for x in e[1:]])
         if having is not None:

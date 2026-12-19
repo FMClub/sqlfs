@@ -241,6 +241,7 @@ Fixpoint sexpr_to (e : sexpr T1 relname) {struct e} : sexpr T2 relname :=
   | E_Cond c => @E_Cond T2 relname (scond_to c)
   | E_Sub q => @E_Sub T2 relname (squery_to q)
   | E_Grouping e => @E_Grouping T2 relname (sexpr_to e)
+  | E_Lambda f xs b l => @E_Lambda T2 relname f xs (sexpr_to b) (map sexpr_to l)
   end
 
 with scond_to (c : scond T1 relname) {struct c} : scond T2 relname :=

@@ -119,7 +119,7 @@ Proof. intros name H; cbn [vs_table_fun Percona percona_vs with_table_funs]; unf
     sequence table *)
 Definition percona_specific {rel : Type} (q : squery TNull rel) : bool :=
   existsb (fun u : use (TD MySQL) => match u with
-                                     | U_Symbol _ (Symbol _ "version") _ => true
+                                     | U_Symbol _ (Symbol _ "version") _ | U_Lambda _ (Symbol _ "version") _ => true
                                      | U_Table_Fun _ name => percona_tf_name name
                                      | _ => false end)
           (squery_uses (to_dialect MySQL q)).
@@ -133,20 +133,20 @@ Proof.
 intros rel ORN basesort instance q V; apply dialect_refinement; [exact percona_core | ].
 intros u Hu; unfold percona_specific in V.
 assert (W : forall b, (match u with
-                       | U_Symbol _ (Symbol _ "version") _ => true
+                       | U_Symbol _ (Symbol _ "version") _ | U_Lambda _ (Symbol _ "version") _ => true
                        | U_Table_Fun _ name => percona_tf_name name
                        | _ => false end) = b -> b = false).
 { intros b E; subst b; destruct (match u with
-                       | U_Symbol _ (Symbol _ "version") _ => true
+                       | U_Symbol _ (Symbol _ "version") _ | U_Lambda _ (Symbol _ "version") _ => true
                        | U_Table_Fun _ name => percona_tf_name name
                        | _ => false end) eqn:B; [ | reflexivity].
   assert (X : existsb (fun u : use (TD MySQL) => match u with
-                                     | U_Symbol _ (Symbol _ "version") _ => true
+                                     | U_Symbol _ (Symbol _ "version") _ | U_Lambda _ (Symbol _ "version") _ => true
                                      | U_Table_Fun _ name => percona_tf_name name
                                      | _ => false end) (squery_uses (to_dialect MySQL q)) = true)
     by (apply existsb_exists; exists u; split; [exact Hu | exact B]).
   rewrite X in V; discriminate. }
-destruct u as [f | f n | name | p | a]; unfold agree_d; cbn [agree].
+destruct u as [f | f n | name | p | a | f n]; unfold agree_d; cbn [agree].
 - exact I.
 - destruct f as [s | v]; intros l _; [ | reflexivity].
   assert (Hs : s <> "version").
@@ -155,6 +155,10 @@ destruct u as [f | f n | name | p | a]; unfold agree_d; cbn [agree].
 - rewrite (percona_table_fun name (W _ eq_refl)); reflexivity.
 - intros; reflexivity.
 - intros; reflexivity.
+- destruct f as [s | v]; intros l; [ | reflexivity].
+  assert (Hs : s <> "version").
+  { intro E; subst s; specialize (W true eq_refl); discriminate. }
+  unfold vs_interp_symbol; rewrite (percona_symb s Hs); reflexivity.
 Qed.
 
 (** Percona knows the functions which MySQL knows, and only those: the arities and the constructs are those

@@ -119,7 +119,7 @@ with scope_c (c : scond) {struct c} :
   simple_c c = true -> bound (scond_cols ORN basesort ce c) ->
   eval_scond ce E1 c = eval_scond ce E2 c /\ scond_raises ce E1 c = scond_raises ce E2 c.
 Proof.
-- destruct e as [v | a | f l | | | c e1 e2 | c | q | x]; intros S B; try discriminate S.
+- destruct e as [v | a | f l | | | c e1 e2 | c | q | x | ]; intros S B; try discriminate S.
   + reflexivity.
   + assert (K := B a (or_introl eq_refl)); rewrite !ev_col; cbn [lookup is_hidden]; rewrite K; reflexivity.
   + assert (M : map (eval_sexpr ce E1) l = map (eval_sexpr ce E2) l).
