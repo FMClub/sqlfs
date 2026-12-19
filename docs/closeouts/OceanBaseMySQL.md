@@ -44,7 +44,6 @@ grammar or by an operator, excluded with a reason, or not modelled yet.
 
 | Reason | Names |
 |---|---|
-| collections of OceanBase, group 2 (search, set and aggregate functions of arrays, ObCollSet.v): not modelled yet | `array_avg`, `array_compact`, `array_contains`, `array_contains_all`, `array_difference`, `array_distinct`, `array_except`, `array_intersect`, `array_max`, `array_min`, `array_overlaps`, `array_position`, `array_remove`, `array_sort`, `array_sum`, `array_union` |
 | collections of OceanBase, group 5 (vectors, ObVector.v): not modelled yet | `cosine_distance`, `cosine_similarity`, `inner_product`, `inner_product_similarity`, `l1_distance`, `l2_distance`, `l2_similarity`, `l2_squared`, `negative_inner_product`, `vector_dims`, `vector_distance`, `vector_norm`, `vector_similarity` |
 | collections of OceanBase, group 4 (array functions with a lambda argument, ObCollLambda.v): not modelled yet | `array_filter`, `array_first`, `array_map`, `array_sortby` |
 | collections of OceanBase, group 3 (maps, ObCollMap.v): not modelled yet | `map`, `map_keys`, `map_values` |

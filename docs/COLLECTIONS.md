@@ -96,7 +96,7 @@ Each group owns its file, its script, its `.known` and its test, so the groups d
 | Group | File (table) | Script | Names of the catalogue |
 |---|---|---|---|
 | 1. Constructors, conversions and access (done: 89 queries, no difference) | `ObCollBuild.v` (`ob_coll_build_funs`) | `collections-build.test` | `array`, `element_at`, `cardinality`, `array_length`, `array_to_string`, `string_to_array`, `array_range`, `array_append`, `array_prepend`, `array_concat`, `array_slice` (and `reverse` of an array, `CAST(x AS FLOAT)`) |
-| 2. Search, set, aggregate and arithmetic of arrays | `ObCollSet.v` (`ob_coll_set_funs`) | `collections-set.test` | `array_contains`, `array_contains_all`, `array_overlaps`, `array_position`, `array_distinct`, `array_remove`, `array_compact`, `array_sort`, `array_union`, `array_intersect`, `array_except`, `array_sum`, `array_avg`, `array_min`, `array_max`, `array_difference` |
+| 2. Search, set, aggregate and arithmetic of arrays (modelled) | `ObCollSet.v` (`ob_coll_set_funs`, `ob_coll_set_agg`, `ob_coll_set_table_fun`) | `collections-set.test` | `array_contains`, `array_contains_all`, `array_overlaps`, `array_position`, `array_distinct`, `array_remove`, `array_compact`, `array_sort`, `array_union`, `array_intersect`, `array_except`, `array_sum`, `array_avg`, `array_min`, `array_max`, `array_difference` |
 | 3. Maps | `ObCollMap.v` (`ob_coll_map_funs`) | `collections-map.test` | `map`, `map_keys`, `map_values` |
 | 4. Lambdas | `ObCollLambda.v` (`ob_coll_lambda_funs`) | `collections-lambda.test` | `array_map`, `array_filter`, `array_sortby`, `array_first` |
 | 5. Vectors | `ObVector.v` (`ob_vector_funs`) | `collections-vector.test` | `cosine_distance`, `cosine_similarity`, `inner_product`, `inner_product_similarity`, `negative_inner_product`, `l1_distance`, `l2_distance`, `l2_similarity`, `l2_squared`, `vector_dims`, `vector_norm`, `vector_distance`, `vector_similarity` |
@@ -115,7 +115,16 @@ What each group also owns, besides its names:
    a string to a collection (`'[1,2]' = array(1,2)` is 1, an `INSERT` of `'[1,2]'` into an `ARRAY(INT)` column),
    array columns in `CREATE TABLE` (`INT[]`, `ARRAY(INT)`, `ARRAY<INT>`) in `sql2coq.py`, `reverse` on an array.
 2. `array_agg` (aggregate), `unnest` (table function), `ANY` (`1 = ANY([1,2])`), the arithmetic of arrays (`[1,2] +
-   [3,4]` is `[4,6]`).
+   [3,4]` is `[4,6]`). Modelled: the common type of the search and set functions (`calc_join`: a string wins, two
+   integers give `BIGINT`, the rest `DOUBLE`; a searched decimal is a `FLOAT` up to 9 digits), the orders of
+   `array_distinct`, `array_intersect` and `array_except` (which differ for arrays of arrays), the checked sums and
+   differences, `+`/`-` in the common type and `*` in `FLOAT`; `array_agg` is in the aggregates of
+   `OceanBaseMySQL` (the translator reads `array_agg (e ORDER BY k)` and skips an `array_agg` over a table without
+   `ORDER BY`: the model does not keep the order of the rows), `unnest` in its table functions, and `e = ANY (a)` is
+   translated to `array_contains (a, e)`. `collections-set.test` (144 queries, 12 of them held out, written after the
+   model): 8 differences, all of group 1 (`CAST(x AS FLOAT)` is read as a `DOUBLE`; the constructor rejects
+   `[[2],[1.0]]`). The core constructor also differs from the server for `[18446744073709551615, 1]` (the server
+   gives `ARRAY(BIGINT)`, `[9223372036854775807,1]`) and `[CAST(0.1 AS FLOAT), 1]` (`ARRAY(DOUBLE)`): group 1.
 3. `map(k1, v1, ...)`, map columns, `=`/`!=` of maps (insensitive to the order of the keys), and the statements on
    collections which are errors on the server: `ORDER BY`, `GROUP BY`, `MAX` of a collection ("Invalid data
    type for the operation", "Invalid argument"; the model groups and orders them structurally today), the type of a

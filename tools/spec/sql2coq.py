@@ -803,7 +803,7 @@ class P:
                 raise Skip('sequence table without an alias')
             alias = self.ident()
             return ('tfun', name.lower(), [arg], False, alias, ['value'])
-        if self.op('(') and ENGINE in ('postgresql', 'sqlite'):
+        if self.op('(') and (ENGINE in ('postgresql', 'sqlite') or (DIALECT == 'OceanBaseMySQL' and name.lower() == 'unnest')):
             # a table function: name (args) [WITH ORDINALITY] [AS] alias [(columns)]
             self.i += 1
             args = []
@@ -851,7 +851,7 @@ class P:
         if self.kw('use', 'force', 'ignore', 'partition'):
             raise Skip('index hint')
         cols = None
-        if self.op('(') and ENGINE in ('postgresql', 'sqlite'):
+        if self.op('(') and (ENGINE in ('postgresql', 'sqlite') or (DIALECT == 'OceanBaseMySQL' and name.lower() == 'unnest')):
             # t [AS] alias (c1, c2, ...): the columns renamed
             self.i += 1
             cols = [self.ident()]
@@ -1042,6 +1042,12 @@ class P:
                         self.i += 1
                         self.need_op('(')
                         if not self.kw('select'):
+                            if DIALECT == 'OceanBaseMySQL' and t[1] == '=' and quant == 'any':
+                                # e = ANY (array): array_contains (array, e) (ObCollSet.v)
+                                arr = self.expr()
+                                self.need_op(')')
+                                l = ('call', 'array_contains', [arr, l], False, False)
+                                continue
                             if ENGINE != 'postgresql':
                                 raise Skip('quantified list')
                             arr = self.expr()
@@ -1461,10 +1467,27 @@ class P:
                     args.append(self.expr())
                     while self.eat_op(','):
                         args.append(self.expr())
+                agg_order = None
+                if DIALECT == 'OceanBaseMySQL' and lname == 'array_agg' and self.kw('order') and len(args) == 1 \
+                        and not distinct:
+                    # array_agg (e ORDER BY k [ASC | DESC], ...) of OceanBase (ObCollSet.v)
+                    self.i += 1
+                    self.need_kw('by')
+                    agg_order = []
+                    while True:
+                        oe = self.expr()
+                        desc = False
+                        if self.eat_kw('desc'):
+                            desc = True
+                        else:
+                            self.eat_kw('asc')
+                        agg_order.append((oe, desc))
+                        if not self.eat_op(','):
+                            break
                 if self.kw('separator', 'order'):
                     raise Skip('aggregate clause')
                 self.need_op(')')
-                within = None
+                within = ('order', agg_order) if agg_order is not None else None
                 # an ordered-set aggregate: f (args) WITHIN GROUP (ORDER BY e [ASC | DESC])
                 if self.peek()[0] in ('id', 'kw') and self.peek()[1].lower() == 'within':
                     self.i += 1
@@ -1965,8 +1988,16 @@ FUNS = {'date_add', 'date_sub', 'bin', 'oct', 'conv', 'crc32', 'inet_aton', 'ine
         'json_append', 'json_member_of', 'utc_timestamp', 'json_value', 'json_query',
         'json_schema_valid', 'json_schema_validation_report',
         # the collections of OceanBase (ObCollections.v and the tables of its groups, docs/COLLECTIONS.md)
+<<<<<<< HEAD
         'array', 'element_at', 'cardinality', 'array_length', 'array_to_string', 'string_to_array', 'array_range',
         'array_append', 'array_prepend', 'array_concat', 'array_slice'}
+=======
+        'array',
+        # group 2 (ObCollSet.v)
+        'array_contains', 'array_contains_all', 'array_overlaps', 'array_position', 'array_distinct', 'array_remove',
+        'array_compact', 'array_sort', 'array_union', 'array_intersect', 'array_except', 'array_sum', 'array_avg',
+        'array_min', 'array_max', 'array_difference'}
+>>>>>>> 68cd69b (Model the collections of OceanBase: search, set, aggregate and arithmetic of arrays (group 2))
 ALIAS = {'ucase': 'upper', 'lcase': 'lower', 'character_length': 'char_length'}
 
 
@@ -2087,6 +2118,10 @@ class Tr:
                 cc = self.cond(('cmp', '=', subj, c)) if subj is not None else self.cond(c)
                 out = '(e_case %s %s %s)' % (cc, self.ex(v), out)
             return out
+        if k == 'call' and len(e) > 5 and e[5] is not None and e[5][0] == 'order':
+            # an aggregate with ORDER BY inside (array_agg of OceanBase)
+            os_ = '; '.join('o_by %s %s' % (self.ex(oe), 'Desc' if desc else 'Asc') for oe, desc in e[5][1])
+            return '(agg_x "%s" %s None [%s])' % (e[1], self.ex(e[2][0]), os_)
         if k == 'call' and len(e) > 5 and e[5] is not None:
             name, args, (oe, desc) = e[1], e[2], e[5]
             d = 'Desc' if desc else 'Asc'
@@ -2256,6 +2291,17 @@ def has_ordered_agg(e):
     if e[0] == 'call' and isinstance(e[1], str) and e[1].lower() in ORDERED_AGGS and not e[4]:  # e[4]: DISTINCT
         return True
     return any(has_ordered_agg(x) for x in e[1:])
+
+
+def has_unordered_array_agg(e):
+    """an array_agg without ORDER BY inside (or with DISTINCT)"""
+    if isinstance(e, list):
+        return any(has_unordered_array_agg(x) for x in e)
+    if not isinstance(e, tuple):
+        return False
+    if e[0] == 'call' and isinstance(e[1], str) and e[1].lower() == 'array_agg' and (len(e) <= 5 or e[5] is None):
+        return True
+    return any(has_unordered_array_agg(x) for x in e[1:])
 
 
 def union_terms(q):
@@ -2861,6 +2907,10 @@ class QTr:
         # the same for the aggregates of PostgreSQL which keep the order of their input, over the rows of a FROM
         # (without ORDER BY inside the aggregate, which the parser does not take: the scan order); with
         # DISTINCT the input is sorted
+        # the array_agg of OceanBase over the rows of a FROM keeps the order of the rows (that of their insertion),
+        # which the model does not keep: only with an ORDER BY inside the aggregate (without DISTINCT)
+        if DIALECT == 'OceanBaseMySQL' and frm and any(has_unordered_array_agg(e) for e, _ in exprs):
+            raise Skip('array_agg without ORDER BY (the order of the rows)')
         if ENGINE == 'postgresql' and frm and any(has_ordered_agg(e) for e, _ in exprs):
             raise Skip('array_agg / string_agg / json_agg (the order of the elements is implementation defined)')
         w = tr.cond(where) if where is not None else 'c_true'
